@@ -6,6 +6,21 @@ import org.junit.Test
 
 class TranscriptTest {
     private fun event(sequence:Long,type:String,vararg fields:Pair<String,Any?>,run:String="r")=DeskEvent("s",run,sequence,"",json("type" to type,*fields))
+    @Test fun servicePhrasesAndTimedApprovalsFollowRecordedEvents() {
+        val projection = TranscriptProjection()
+        val reason = json("key" to "service:bg.notFound", "params" to json("name" to "watch"))
+        val initial = listOf(event(1,"native.notice","text" to reason),
+            event(2,"approval.requested","toolId" to "tool","approvalId" to "approval","deadline" to "2026-12-07T00:00:00Z"))
+        projection.update(initial, emptyList(), "r")
+        assertEquals("没有名为“watch”的后台服务。", projection.rows.first().content)
+        assertTrue(projection.rows.last().tool!!.deadline.isNotBlank())
+        val held = initial + event(3,"approval.held","approvalId" to "approval")
+        projection.update(held, emptyList(), "r")
+        assertEquals("", projection.rows.last().tool!!.deadline)
+        projection.update(held + event(4,"approval.resolved","approvalId" to "approval","allowed" to false,"expired" to true), emptyList(), "r")
+        assertTrue(projection.rows.last().tool!!.expired)
+    }
+
     @Test fun aggregateReplacementRetainsRowIdentityAndDoesNotDuplicateText(){
         val p=TranscriptProjection();val events=listOf(event(1,"message.user","messageId" to "m","text" to "hello"))
         val a=event(-1,"text.delta","messageId" to "reply","text" to "A");p.update(events,listOf(a),"r")

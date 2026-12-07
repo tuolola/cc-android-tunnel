@@ -20,23 +20,18 @@ class RemoteComputersTest {
         assertTrue(state.isClientSession(Session("computer-session", device = computer)))
         assertTrue(state.isClientSession(Session("offline-session", device = offline)))
         assertEquals(listOf("offline"), remoteComputers(state.copy(devices = emptyList())).map { it.device.id })
-        assertFalse("A phone is excluded, not reclassified as the server", phone.id in state.serverDeviceIds())
+        assertFalse("A phone is excluded, not reclassified as the server", phone.id == state.serverDeviceId)
     }
 
-    @Test fun clientControlsRequireAnExistingIdentifiedSessionAndExcludeEveryServerIdentitySource() {
+    @Test fun clientControlsRequireAnExistingIdentifiedSessionAndExcludeTheServerFromReady() {
         val computer = Device("desktop", "Computer")
-        val state = WorkbenchState(serverDeviceId = "known-server",
-            devices = listOf(Device("live-server", server = true)),
-            sessions = listOf(Session("history", device = Device("history-server", server = true))))
+        val state = WorkbenchState(serverDeviceId = "known-server")
         assertTrue("An offline computer session is still a client session", state.isClientSession(Session("client", device = computer)))
         assertFalse(state.isClientSession(Session("", device = computer)))
         assertFalse(state.isClientSession(Session("  ", device = computer)))
         assertFalse(state.isClientSession(Session("missing-device")))
         assertFalse(state.isClientSession(Session("blank-device", device = Device("  "))))
-        for (id in listOf("known-server", "live-server", "history-server")) {
-            assertFalse("Server identity from any snapshot must exclude $id", state.isClientSession(Session("candidate", device = Device(id))))
-        }
-        assertFalse("The candidate's own server flag is authoritative even before it enters state", state.isClientSession(Session("new-server", device = Device("unlisted", server = true))))
+        assertFalse(state.isClientSession(Session("server-session", device = Device("known-server"))))
     }
 
     @Test fun sameNamedComputersStaySeparateAndOfflineHistorySurvivesPresenceUpdates() {
@@ -55,14 +50,11 @@ class RemoteComputersTest {
     }
 
     @Test fun serverAndUnidentifiedSessionsAreNeverPresentedAsComputers() {
-        val server = Device("server", "Server", server = true)
-        val knownServer = Device("known-server", "Previously connected server")
-        val sessionServer = Device("session-server", "Server from history", server = true)
+        val server = Device("server", "Server")
         val computer = Device("desktop", "Computer", ready = false)
-        val state = WorkbenchState(status = "online", serverDeviceId = knownServer.id,
+        val state = WorkbenchState(status = "online", serverDeviceId = server.id,
             devices = listOf(server, computer), sessions = listOf(
-                Session("a", device = server), Session("b", device = knownServer),
-                Session("c", device = sessionServer), Session("d", device = null)))
+                Session("a", device = server), Session("d", device = null)))
         val group = remoteComputers(state).single()
         assertEquals("desktop", group.device.id)
         assertTrue(group.sessions.isEmpty())

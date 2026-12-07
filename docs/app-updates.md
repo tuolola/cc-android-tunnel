@@ -1,5 +1,7 @@
 # App 更新与版本发布
 
+**1.0.8-native 测试版**使用协议 33，适配上游 v0.3.27。支持新装和手动覆盖同签名的 v1.0.7-native 测试包。[发布说明](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.8-native) · [下载 APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.8-native/CCtunnel-1.0.8-native-preview.apk) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.8-native/SHA256SUMS.txt)
+
 **1.0.7-native 新装测试版：** 使用协议 29，对应上游 v0.3.19 或 v0.3.18。新装 APK 使用另一张调试证书，因此以 `CCtunnel-1.0.7-native-clean-install.apk` 独立发布。App 更新入口只识别用于覆盖更新的 `CCtunnel.apk`。[发布说明](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.7-native) · [协议 29 适配记录](protocol-29.md)
 
 **1.0.6-native 协议兼容性：** 本版使用协议 **26**，需要上游 **cc-desk-tunnel v0.3.15**，上游电脑客户端与服务端也需配套。旧公开 `v1.0.4-native` 使用协议 **25**，对应上游 v0.3.14；单独安装新 Android APK 不会升级服务端。分块历史、取消、超时和验证范围见[协议 26 适配记录](protocol-26.md)。

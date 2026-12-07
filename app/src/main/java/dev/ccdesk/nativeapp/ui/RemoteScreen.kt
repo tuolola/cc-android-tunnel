@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.ccdesk.nativeapp.core.BackgroundService
 import dev.ccdesk.nativeapp.core.RemoteComputer
 import dev.ccdesk.nativeapp.core.RemoteComputerStatus
 import dev.ccdesk.nativeapp.core.Project
@@ -52,6 +53,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var projectMenu by remember(state.endpoint) { mutableStateOf<Project?>(null) }
+    var background by remember(state.endpoint) { mutableStateOf<Pair<String, BackgroundService>?>(null) }
     var projectAction by remember { mutableStateOf("") }
     var projectName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -73,6 +75,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     }
     BackHandler(enabled = active) {
         if (!busy) when {
+            background != null -> background = null
             projectMenu != null -> projectMenu = null
             menu -> menu = false
             else -> onClose()
@@ -100,7 +103,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                     decorationBox = { inner -> Box { if (query.isEmpty()) DeskText("查找电脑或会话", size = 16, color = c.mutedForeground); inner() } })
                 if (query.isNotEmpty()) DeskIconButton("x", "清除远程控制搜索", iconSize = 17.dp) { query = "" }
             }
-            if (error.isNotBlank() && projectMenu == null) DeskText(error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = c.foreground, size = 14)
+            if (error.isNotBlank() && projectMenu == null && background == null) DeskText(error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = c.foreground, size = 14)
             if (state.status != "online" && computers.isNotEmpty()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(c.muted).deskPressable(c.accent, 16.dp) { onNavigate("connection") }
@@ -137,6 +140,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                                     onClose()
                                 } },
                                 onProject = { project -> projectMenu = project; projectAction = ""; projectName = project.name.orEmpty(); error = "" },
+                                onBackground = { service -> background = computer.device.id to service; error = "" },
                                 workbenchOnline = state.status == "online", busy = busy)
                         }
                     }
@@ -149,6 +153,30 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
             DeskText("远程控制", size = 20, weight = FontWeight.SemiBold)
             RemoteMenuRow("连接设置", "link-2") { menu = false; onNavigate("connection") }
             RemoteMenuRow("使用帮助", "circle-help") { menu = false; onNavigate("help") }
+        }
+    }
+    background?.let { (deviceId, selected) ->
+        val device = state.devices.find { it.id == deviceId }
+        val service = device?.background?.find { it.name == selected.name && it.startedAt == selected.startedAt }
+        val available = state.status == "online" && device?.ready == true && service != null
+        var log by remember(background) { mutableStateOf<String?>(null) }
+        DeskSheetOverlay(true, { if (!busy) background = null }, dismissible = !busy, scrimLabel = "关闭后台服务") { sheet ->
+            SheetHeader(selected.name, sheet, closeEnabled = !busy)
+            NativeScrollContent(Modifier.fillMaxWidth(), PaddingValues(16.dp), 10.dp) {
+                DeskText(selected.cwd, size = 13)
+                DeskText(selected.command)
+                DeskAction("读取最近 200 行日志", available && !busy) { perform {
+                    val result = repository.command("bg.log", json("deviceId" to deviceId, "name" to selected.name, "tail" to 200))
+                    check(result.optString("type") == "bg.log" && result.optString("deviceId") == deviceId && result.optString("name") == selected.name) { "工作台未返回对应服务的日志。" }
+                    log = result.getString("content").ifBlank { "暂无日志" }
+                } }
+                if (service?.state == "running") DeskAction("停止此后台服务", available && !busy) { perform {
+                    repository.command("bg.stop", json("deviceId" to deviceId, "name" to selected.name))
+                    background = null
+                } }
+                log?.let { DeskText(it, size = 13) }
+                if (error.isNotBlank()) DeskText(error, size = 14)
+            }
         }
     }
     val closeProjectMenu = { if (!busy) projectMenu = null }
@@ -243,7 +271,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
 
 @Composable private fun RemoteComputerCard(computer: RemoteComputer, expanded: Boolean, selectedId: String?, pins: List<String>,
     onToggle: () -> Unit, onOpen: (Session) -> Unit, onCreate: (Project) -> Unit, onProject: (Project) -> Unit,
-    workbenchOnline: Boolean, busy: Boolean) {
+    onBackground: (BackgroundService) -> Unit, workbenchOnline: Boolean, busy: Boolean) {
     val c = LocalDeskColors.current
     val statusLabel = when (computer.status) {
         RemoteComputerStatus.ONLINE -> "在线"
@@ -279,6 +307,10 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                 Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(1.dp).background(c.border))
                 if (offlineHistory) DeskText(if (computer.status == RemoteComputerStatus.DISCONNECTED) "已保留历史 · 连接工作台后查看状态" else "离线历史 · 电脑上线后可继续执行", Modifier.padding(horizontal = 8.dp, vertical = 10.dp), size = 12, color = c.mutedForeground)
                 if (computer.sessions.isEmpty() && computer.projects.isEmpty()) DeskText("这台电脑还没有会话", Modifier.padding(horizontal = 12.dp, vertical = 14.dp), size = 14, color = c.mutedForeground)
+                computer.device.background.forEach { service ->
+                    val status = when (service.state) { "running" -> "运行中"; "stopped" -> "已停止"; else -> "已退出" }
+                    SheetRow("terminal", service.name, detail = "后台服务 · $status", enabled = !busy && computer.status == RemoteComputerStatus.ONLINE) { onBackground(service) }
+                }
                 computer.projects.forEach { project ->
                     key(project.root) {
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

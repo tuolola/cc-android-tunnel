@@ -222,9 +222,9 @@ class SilentPeerRecoveryTest {
                         requests.add(ObservedRequest(connection,frame))
                         when (frame.optString("type")) {
                             "auth" -> {
-                                require(frame.optInt("protocolVersion") == 29 && frame.optString("token") == token)
+                                require(frame.optInt("protocolVersion") == 33 && frame.optString("token") == token)
                                 if (connection == 1) firstAuthenticatedAt.set(SystemClock.elapsedRealtime())
-                                text(output,json("type" to "ready","protocolVersion" to 29,"sessions" to JSONArray().put(session())))
+                                text(output,json("type" to "ready","protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),"sessions" to JSONArray().put(session())))
                             }
                             "session.subscribe" -> {
                                 val after = frame.optLong("afterSequence")

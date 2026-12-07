@@ -19,16 +19,22 @@ fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else 
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).mapNotNull { opt(it) as? String }
 internal fun now(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
 
-data class Device(val id: String, val name: String = "", val platform: String? = null, val ready: Boolean? = null, val server: Boolean = false) {
-    companion object { fun from(o: JSONObject) = Device(o.getString("id"), o.optString("name"), o.stringOrNull("platform"), if (o.has("ready")) o.optBoolean("ready") else null, o.optBoolean("server")) }
+data class BackgroundService(val name: String, val state: String, val command: String, val cwd: String, val startedAt: String) {
+    companion object {
+        fun from(o: JSONObject) = BackgroundService(o.getString("name"), o.getString("state"), o.getString("command"), o.getString("cwd"), o.getString("startedAt"))
+    }
 }
-data class ActiveRun(val id: String, val status: String, val connectionId: String = "", val waiting: String? = null, val surface: String? = null, val activity: String? = null) {
-    companion object { fun from(o: JSONObject) = ActiveRun(o.getString("id"),o.optString("status"),o.optString("connectionId"),o.stringOrNull("waiting"),o.stringOrNull("surface"),o.stringOrNull("activity")) }
+
+data class Device(val id: String, val name: String = "", val platform: String? = null, val ready: Boolean? = null, val background: List<BackgroundService> = emptyList()) {
+    companion object { fun from(o: JSONObject) = Device(o.getString("id"), o.optString("name"), o.stringOrNull("platform"), if (o.has("ready")) o.optBoolean("ready") else null, o.optJSONArray("bg").objects().map(BackgroundService::from)) }
+}
+data class ActiveRun(val id: String, val status: String, val connectionId: String = "", val waiting: String? = null, val surface: String? = null, val activity: String? = null, val holder: String? = null) {
+    companion object { fun from(o: JSONObject) = ActiveRun(o.getString("id"),o.optString("status"),o.optString("connectionId"),o.stringOrNull("waiting"),o.stringOrNull("surface"),o.stringOrNull("activity"),o.stringOrNull("holder")) }
 }
 data class Session(val id: String, val title: String = "新会话", val projectPath: String = "", val device: Device? = null,
     val createdAt: String = "", val updatedAt: String = "", val permissionMode: String = "", val model: String? = null,
-    val effort: String? = null, val activeRun: ActiveRun? = null, val modeBeforePlan: String? = null) {
-    companion object { fun from(o: JSONObject) = Session(o.getString("id"),o.optString("title","新会话"),o.optString("projectPath"),o.optJSONObject("device")?.let(Device::from),o.optString("createdAt"),o.optString("updatedAt"),o.optString("permissionMode"),o.stringOrNull("model"),o.stringOrNull("effort"),o.optJSONObject("activeRun")?.let(ActiveRun::from),o.stringOrNull("modeBeforePlan")) }
+    val effort: String? = null, val activeRun: ActiveRun? = null, val modeBeforePlan: String? = null, val muted: Boolean = false) {
+    companion object { fun from(o: JSONObject) = Session(o.getString("id"),o.optString("title","新会话"),o.optString("projectPath"),o.optJSONObject("device")?.let(Device::from),o.optString("createdAt"),o.optString("updatedAt"),o.optString("permissionMode"),o.stringOrNull("model"),o.stringOrNull("effort"),o.optJSONObject("activeRun")?.let(ActiveRun::from),o.stringOrNull("modeBeforePlan"),o.optBoolean("muted")) }
 }
 data class Project(val device: Device, val path: String, val root: String, val name: String? = null) {
     val label: String get() = name ?: (if (isWindowsPath(path)) path.replace('\\', '/') else path)

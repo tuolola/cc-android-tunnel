@@ -19,19 +19,13 @@ data class RemoteComputer(
 fun Project.contains(session: Session): Boolean =
     session.device?.id == device.id && projectPathKey(session.projectPath) == projectPathKey(path)
 
-internal fun WorkbenchState.serverDeviceIds(): Set<String> = buildSet {
-    serverDeviceId?.let(::add)
-    devices.filter { it.server }.forEach { add(it.id) }
-    sessions.mapNotNull { it.device }.filter { it.server }.forEach { add(it.id) }
-}
-
 internal fun WorkbenchState.excludedComputerDeviceIds(): Set<String> = buildSet {
-    addAll(serverDeviceIds())
+    serverDeviceId?.let(::add)
     localDeviceId?.takeIf { it.isNotBlank() }?.let(::add)
 }
 
 internal fun Session.belongsToClient(excludedDeviceIds: Set<String>): Boolean =
-    id.isNotBlank() && device?.let { it.id.isNotBlank() && !it.server && it.id !in excludedDeviceIds } == true
+    id.isNotBlank() && device?.let { it.id.isNotBlank() && it.id !in excludedDeviceIds } == true
 
 /** Only an existing, identified computer session can expose client-specific controls. */
 fun WorkbenchState.isClientSession(session: Session): Boolean = session.belongsToClient(excludedComputerDeviceIds())
@@ -47,7 +41,7 @@ fun remoteComputers(state: WorkbenchState, query: String = ""): List<RemoteCompu
     val sessions = state.sessions.filter { it.belongsToClient(excludedDeviceIds) }
         .sortedWith(compareByDescending<Session> { it.id in state.pins }.thenByDescending { it.updatedAt }.thenBy { it.id })
         .groupBy { requireNotNull(it.device).id }
-    val projects = state.projects.filter { it.device.id.isNotBlank() && !it.device.server && it.device.id !in excludedDeviceIds }
+    val projects = state.projects.filter { it.device.id.isNotBlank() && it.device.id !in excludedDeviceIds }
         .groupBy { it.device.id }
     val names = sessions.mapValues { (_, rows) -> requireNotNull(rows.first().device) } +
         projects.mapValues { (_, rows) -> rows.first().device } + present

@@ -13,11 +13,11 @@
 <p>
   <strong>A native Android client for your CC workbench</strong><br />
   Connect to your workbench, follow conversations and tools, and manage sessions from Android.<br />
-  <sub>Kotlin · Jetpack Compose · Workbench source protocol 29</sub>
+  <sub>Kotlin · Jetpack Compose · Workbench source protocol 33</sub>
 </p>
 
 <p>
-  <a href="https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.6-native/CCtunnel.apk"><img src="https://img.shields.io/badge/APK-1.0.6--native-16a34a?style=for-the-badge" alt="Download the CCtunnel 1.0.6-native public preview APK" /></a>
+  <a href="https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.8-native/CCtunnel-1.0.8-native-preview.apk"><img src="https://img.shields.io/badge/APK-1.0.8--native-16a34a?style=for-the-badge" alt="Download the CCtunnel 1.0.8-native public preview APK" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Setup-VPS%20to%20Android-2563eb?style=for-the-badge" alt="Set up the server, desktop and phone" /></a>
   <a href="#verification"><img src="https://img.shields.io/badge/Verification-Tests%20%26%20Audit-0f766e?style=for-the-badge" alt="Tests and audit" /></a>
   <a href="https://github.com/sun168567/cc-desk-tunnel"><img src="https://img.shields.io/badge/Origin-cc--desk--tunnel-475569?style=for-the-badge" alt="Upstream project" /></a>
@@ -25,21 +25,21 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Preview-1.0.6--native-2563eb?style=flat-square" alt="Preview 1.0.6-native" />
+  <img src="https://img.shields.io/badge/Preview-1.0.8--native-2563eb?style=flat-square" alt="Preview 1.0.8-native" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7f52ff?style=flat-square" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285f4?style=flat-square" alt="Jetpack Compose" />
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square" alt="Android 7.0 and later" />
   <img src="https://img.shields.io/badge/Target%20SDK-36-475569?style=flat-square" alt="Target SDK 36" />
-  <img src="https://img.shields.io/badge/Protocol-29-c76649?style=flat-square" alt="Workbench protocol 29" />
+  <img src="https://img.shields.io/badge/Protocol-33-c76649?style=flat-square" alt="Workbench protocol 33" />
 </p>
 
 > Connect to and operate your workbench on Android with Kotlin and Jetpack Compose.
 
 </div>
 
-**Compatibility:** the current source build, **1.0.7-native** (versionCode 13), uses **protocol 29** with upstream **v0.3.19** or **v0.3.18**. The linked public APK, **v1.0.6-native**, uses **protocol 26** with upstream **v0.3.15**. See the [protocol 29 notes (Chinese)](./docs/protocol-29.md).
+**Compatibility.** Android 1.0.8-native (versionCode 14) uses protocol 33 with upstream v0.3.27. [Protocol notes](./docs/protocol-33.md)
 
-**The protocol 29 prerelease is available.** Its APK uses a separate debug signing certificate and is intended for devices without CCtunnel installed. Updating an existing public installation requires an APK signed with the original certificate. [Release notes](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.7-native) · [Download the clean-install APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.7-native/CCtunnel-1.0.7-native-clean-install.apk) · [SHA-256 checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.7-native/SHA256SUMS.txt)
+The debug-signed APK supports fresh installs and manual upgrades from the v1.0.7-native preview. The public v1.0.6-native uses a different signing certificate. [Release notes](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.8-native) · [Checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.8-native/SHA256SUMS.txt)
 
 **Public 1.0.4-native compatibility note (versionCode 10):** This version supports only direct WSS service connections. HTTPS workbench login and the connection-mode switch have been removed. Old HTTPS addresses are not converted automatically: enter the complete WSS service address and credential supplied by your administrator. Existing WSS connections retain the credentials and certificate fingerprints saved for their addresses.
 
@@ -71,13 +71,13 @@ flowchart LR
 
 To work on a **computer project**, create its session in the desktop client, then open it under the corresponding computer in the phone sidebar's **远程控制** (Remote control) page. The computer must remain powered on, online and connected through the desktop client. The phone can use a different network. An ordinary session **created directly on the phone runs in the server container**; it does not automatically use the computer's project or upload phone files.
 
-Upstream supplies the server and desktop execution channel; this repository supplies the native Android interface. VPS hosting and model usage are separate costs. See the [upstream architecture](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.19/docs/architecture.md).
+Upstream supplies the server and desktop execution channel; this repository supplies the native Android interface. VPS hosting and model usage are separate costs. See the [upstream architecture](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.27/docs/architecture.md).
 
 This repository contains a standalone Android project. Its UI, networking, Markdown and code rendering run natively, without React Native, Expo, Hermes, Metro, a JavaScript business runtime or a WebView-hosted interface. Building and running the client does not require Node.js.
 
 See [verification](#verification) for the checked scope, test commands and scenarios awaiting validation.
 
-Use an accessible workbench server and its service credential. The current source build targets protocol 29. The app currently uses a Chinese interface.
+Use an accessible workbench server and its service credential. The current source build targets protocol 33. The app currently uses a Chinese interface.
 
 ## Historical App Screenshots
 
@@ -126,7 +126,7 @@ The table describes the native implementation. Server capabilities and permissio
 
 This walkthrough uses an **Ubuntu 24.04 LTS x86_64 VPS, Windows 10/11 x64 computer and Android 7.0+ phone**. Already have a working server and connected desktop? Start with step 6. A more detailed [Chinese walkthrough](./README.md#快速开始) includes per-step success checks.
 
-**Tutorial baseline:** upstream [v0.3.19](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.19) and the **1.0.7-native source build**, using **protocol 29**. Follow the upstream release instructions when upgrading an existing deployment.
+**Tutorial baseline:** upstream [v0.3.27](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.27) and the **1.0.8-native source build**, using **protocol 33**. Follow the upstream release instructions when upgrading an existing deployment.
 
 ### 1. Get a VPS and prepare your devices
 
@@ -172,12 +172,12 @@ Continue when the daemon and Compose report versions and the test container exit
 
 ### 3. Deploy the upstream server
 
-On the VPS, use the [upstream deployment manual](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.19/deploy/README.md) and the pinned official installer:
+On the VPS, use the [upstream deployment manual](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.27/deploy/README.md) and the pinned official installer:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/sun168567/cc-desk-tunnel/v0.3.19/deploy/install.sh -o cc-desk-install.sh
+curl -fL https://raw.githubusercontent.com/sun168567/cc-desk-tunnel/v0.3.27/deploy/install.sh -o cc-desk-install.sh
 less cc-desk-install.sh
-sudo env CC_DESK_TUNNEL_VERSION=0.3.19 bash cc-desk-install.sh
+sudo env CC_DESK_TUNNEL_VERSION=0.3.27 bash cc-desk-install.sh
 ```
 
 Press `q` to leave `less` before running the last command. These are new-deployment instructions; do not downgrade an existing installation just to match the example.
@@ -186,7 +186,7 @@ In the wizard, confirm your public IP, select self-signed TLS for this direct-IP
 
 Save the final **WSS address**, **SHA-256 leaf-certificate fingerprint** and **service credential**. Example address: `wss://203.0.113.10:8787/ws`; replace the documentation IP with yours. Obtain the fingerprint from your own trusted SSH session.
 
-Allow **8787/TCP** through the provider's security group and check the host firewall. Retain the SSH port used for administration. Do not open every port, the obsolete port 7000, or inbound Windows ports. Docker-published ports may bypass UFW; see [upstream security boundaries](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.19/docs/deployment.md). In nginx mode expose 443 instead and retain a loopback-only backend.
+Allow **8787/TCP** through the provider's security group and check the host firewall. Retain the SSH port used for administration. Do not open every port, the obsolete port 7000, or inbound Windows ports. Docker-published ports may bypass UFW; see [upstream security boundaries](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.27/docs/deployment.md). In nginx mode expose 443 instead and retain a loopback-only backend.
 
 ```bash
 sudo cc-desk-tunnel status
@@ -199,16 +199,16 @@ Continue when the service is running and you have all three connection values. `
 
 On your project computer:
 
-1. Download `CC-Desk-Tunnel-Setup-0.3.19-x64.exe` and `SHA256SUMS` from the [upstream v0.3.19 release](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.19).
-2. Compare `Get-FileHash .\CC-Desk-Tunnel-Setup-0.3.19-x64.exe -Algorithm SHA256` with that release's checksum list, then install. The Windows installer includes PowerShell 7 and OpenSSH; see the [upstream desktop guide](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.19#图形客户端).
+1. Download `CC-Desk-Tunnel-Setup-0.3.27-x64.exe` and `SHA256SUMS` from the [upstream v0.3.27 release](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.27).
+2. Compare `Get-FileHash .\CC-Desk-Tunnel-Setup-0.3.27-x64.exe -Algorithm SHA256` with that release's checksum list, then install. The Windows installer includes PowerShell 7 and OpenSSH; see the [upstream desktop guide](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.27#图形客户端).
 3. Enter the server's WSS address, verified certificate fingerprint and service credential. For a publicly trusted CA certificate, normally leave the fingerprint empty.
 4. Wait until the workbench is connected and the computer's execution channel is ready. Windows connects outbound; router port forwarding is unnecessary.
 
 ### 5. Configure model access and create a computer session
 
-Use the desktop account page to complete your own supported official Claude login, following [upstream's account instructions](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.19#3-登录-claude). The account needs permission and available quota; credentials are stored on the server.
+Use the desktop account page to complete your own supported official Claude login, following [upstream's account instructions](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.27#3-登录-claude). The account needs permission and available quota; credentials are stored on the server.
 
-Alternatively, for API-based access, configure the provider-supported environment settings in `<DATA_DIRECTORY>/config/provider.json` on the VPS, following [upstream model configuration](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.19/deploy/README.md#模型与可写空间). The default is `/srv/cc-desk-tunnel/config/provider.json`. Preserve valid JSON, run `sudo cc-desk-tunnel restart` on the VPS, and verify model/account status in the desktop client. Do not enter a model API key in the phone's service-credential field.
+Alternatively, for API-based access, configure the provider-supported environment settings in `<DATA_DIRECTORY>/config/provider.json` on the VPS, following [upstream model configuration](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.27/deploy/README.md#模型与可写空间). The default is `/srv/cc-desk-tunnel/config/provider.json`. Preserve valid JSON, run `sudo cc-desk-tunnel restart` on the VPS, and verify model/account status in the desktop client. Do not enter a model API key in the phone's service-credential field.
 
 In the desktop client, add a test project such as `D:\Projects\hello-tunnel`, create a session named `Mobile check`, and ask: `List the files in the current project root and report the working directory. Do not modify files.` Verify that the directory and files belong to this Windows computer.
 
@@ -216,19 +216,15 @@ Keep the three credentials separate: **SSH key/password** manages the VPS; **ser
 
 ### 6. Install CCtunnel on Android
 
-**For the v0.3.19 server used in this tutorial**, install the v1.0.7-native prerelease on a new device or follow the source build instructions below. The v1.0.6-native download is for an existing v0.3.15 deployment. [v1.0.7-native prerelease](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.7-native)
+Download the Android 7.0+ preview for the v0.3.27 service and verify its SHA-256 before installing. [Android APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.8-native/CCtunnel-1.0.8-native-preview.apk) · [Checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.8-native/SHA256SUMS.txt)
 
-Download [CCtunnel.apk (v1.0.6-native)](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.6-native/CCtunnel.apk) for **Android 7.0 or newer**. This is a **Debug-signed public preview** (versionCode 12). Read the [release notes](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.6-native) and download the [SHA256SUMS.txt checksum list](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.6-native/SHA256SUMS.txt).
-
-Verify the SHA-256 checksum, then transfer the APK to the phone and install it. With USB debugging enabled, you can alternatively run `adb install -r .\CCtunnel.apk` from the APK's directory on the development computer. Updating an existing installation requires the same package name and signing key, with a version Android permits as an update. Open **CCtunnel** and its connection screen. The phone does not need Node, Docker or Android Studio.
-
-The `1.0.6-native` APK is **13,628,957 bytes**. Verify its SHA-256 against the release's `SHA256SUMS.txt`:
+With USB debugging enabled, run `adb install -r .\CCtunnel-1.0.8-native-preview.apk` to install or upgrade a matching v1.0.7-native preview.
 
 ```text
-539891255c66b5297bed16e849d9e9446d05c5107515e9b3affe0abd430eb30e
+9eabc5cf8a1095250820bf104cad71ddda93d82c898c4467fe1c48b06c60402b
 ```
 
-Upgrade from `v1.0.1-native` by downloading this version manually; the older version has no app-update entry point. The signing certificate is unchanged, so uninstalling the old version first is unnecessary.
+Public v1.0.6-native and earlier releases use a different signing certificate. Android blocks in-place updates from those builds to this APK.
 
 To build it yourself, see [Build the Android App](#build-the-android-app). Upstream Windows/macOS/Linux downloads are computer packages and cannot be installed on the phone.
 
@@ -271,9 +267,9 @@ A server-only session does not need the Windows computer online, but the server 
 | History loads but computer commands fail | Computer awake and online, desktop execution channel ready, correct session ownership |
 | New phone session cannot find a Windows path | Sidebar sessions run on the server. Open or create a session in that computer’s project from Remote Control. |
 | Connected but model requests fail | Model login, quota, provider configuration and outbound server connectivity |
-| Version mismatch | The current source build uses protocol 29 with upstream v0.3.18/v0.3.19. The linked public v1.0.6-native APK uses protocol 26 with v0.3.15. |
+| Version mismatch | The current source build uses protocol 33 with upstream v0.3.27. The linked public v1.0.6-native APK uses protocol 26 with v0.3.15. |
 
-On the VPS use `sudo cc-desk-tunnel status`, `sudo cc-desk-tunnel logs` and `sudo cc-desk-tunnel summary`. Before upgrades or certificate changes, stop active work, back up and follow [upstream maintenance](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.19/deploy/README.md#运维). Backups contain secrets and history. Android APK updates are independent of upstream desktop/server updates.
+On the VPS use `sudo cc-desk-tunnel status`, `sudo cc-desk-tunnel logs` and `sudo cc-desk-tunnel summary`. Before upgrades or certificate changes, stop active work, back up and follow [upstream maintenance](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.27/deploy/README.md#运维). Backups contain secrets and history. Android APK updates are independent of upstream desktop/server updates.
 
 ## Build the Android App
 
@@ -316,7 +312,7 @@ After installation, return to step 7 above. No service URL, password or token is
 
 ## Verification
 
-See the [protocol 29 notes (Chinese)](./docs/protocol-29.md) for the current source build. The results below describe earlier public APKs.
+See the [protocol 33 notes (Chinese)](./docs/protocol-33.md) for the current source build. The results below describe earlier public APKs.
 
 ### Run the checks
 

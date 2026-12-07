@@ -89,8 +89,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.ccdesk.nativeapp.R
 import dev.ccdesk.nativeapp.core.WorkbenchRepository
 import dev.ccdesk.nativeapp.core.WorkbenchState
-import dev.ccdesk.nativeapp.core.serverDeviceIds
 import dev.ccdesk.nativeapp.core.normalizeServiceAddress
+import dev.ccdesk.nativeapp.core.words
 import dev.ccdesk.nativeapp.core.normalizeFingerprint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -647,8 +647,7 @@ private fun normalizedPin(raw: String): String {
         catch (e: Exception) { accountError = e.message.orEmpty(); return@LaunchedEffect }
         if (!account.optBoolean("loggedIn") || (revision == 0 && repo.state.value.quota?.optJSONObject("rateLimits") != null)) return@LaunchedEffect
         val snapshot = repo.state.value
-        val serverDevices = snapshot.serverDeviceIds()
-        val session = snapshot.sessions.firstOrNull { it.activeRun == null && it.device?.id in serverDevices }
+        val session = snapshot.sessions.firstOrNull { it.activeRun == null && it.device?.id == snapshot.serverDeviceId && it.device != null }
             ?: snapshot.sessions.firstOrNull { row -> row.activeRun == null && snapshot.devices.any { it.ready == true && it.id == row.device?.id } }
             ?: return@LaunchedEffect
         try { repo.command("session.status", fields("sessionId" to session.id, "quota" to true)) }
@@ -674,16 +673,16 @@ private fun normalizedPin(raw: String): String {
     if (state.status != "online") { ConnectionRequired(onNavigate); return }
     SSection("模型账号") {
         val account = state.account
-        val hasNotice = account.text("notice").isNotEmpty() || accountError.isNotEmpty()
+        val hasNotice = account.words("notice").isNotEmpty() || accountError.isNotEmpty()
         SRow(account.text("email").ifBlank { if (account?.optBoolean("loggedIn") == true) "已登录" else if (account != null) "工作台未登录模型账号" else "正在读取账号…" }, listOf(account.text("organization"), account.text("subscriptionType"), account.text("authMethod")).filter { it.isNotEmpty() }.joinToString(" · "), "circle-user", last = account.text("loginExpiresAt").isEmpty() && !hasNotice)
         if (account.text("loginExpiresAt").isNotEmpty()) SRow("登录有效至", dateTime(account.text("loginExpiresAt")), last = !hasNotice)
-        if (account.text("notice").isNotEmpty() || accountError.isNotEmpty()) Column(Modifier.padding(vertical = 12.dp)) { SHint(account.text("notice")); SHint(accountError, true) }
+        if (account.words("notice").isNotEmpty() || accountError.isNotEmpty()) Column(Modifier.padding(vertical = 12.dp)) { SHint(account.words("notice")); SHint(accountError, true) }
     }
     SSection("配额") {
         val names = mapOf("five_hour" to "5 小时配额", "seven_day" to "7 天配额", "seven_day_sonnet" to "Sonnet 周配额", "seven_day_opus" to "Opus 周配额")
         val rateLimits = state.quota?.optJSONObject("rateLimits")
         val windows = rateLimits.objects("windows")
-        val readError = quotaError.ifBlank { state.quota.text("error") }
+        val readError = quotaError.ifBlank { state.quota.words("error") }
         windows.forEachIndexed { index, window ->
             SRow(names[window.text("name")] ?: window.text("name"), "已用 " + (if (window.isNull("utilization")) "—" else number(window.optDouble("utilization")) + "%") + if (window.text("resetsAt").isNotEmpty()) " · ${dateTime(window.text("resetsAt"))} 重置" else "", "gauge", last = index == windows.lastIndex && readError.isBlank())
         }
@@ -774,15 +773,18 @@ private fun normalizedPin(raw: String): String {
 private val helpTopics = mapOf(
     "连接工作台" to listOf(
         "如何使用服务地址直连？" to "在连接设置填写管理员提供的 WSS 地址和服务凭据。使用自签证书时，还要填写从管理员处取得的 SHA-256 证书指纹。",
-        "连接失败或凭据失效怎么办？" to "核对服务地址、端口和 /ws 路径。凭据变更后，在连接设置填写新凭据并重新连接。当前源码构建使用协议 29，对应上游 v0.3.18 和 v0.3.19。",
+        "连接失败或凭据失效怎么办？" to "核对服务地址、端口和 /ws 路径。凭据变更后，在连接设置填写新凭据并重新连接。当前源码构建使用协议 33，适配上游 v0.3.27。",
         "自签证书的指纹在哪里填写？" to "在连接设置填写服务入口的叶证书指纹。反向代理场景填写代理对外提供的证书指纹。证书更换后，从管理员处取得新指纹。点击「忘记此地址」会清除该主机和端口的指纹。",
     ),
     "项目与会话" to listOf(
         "如何打开或新建会话？" to "在侧栏的「远程控制」选择电脑和项目。在线电脑的项目旁可点加号新建会话。侧栏的「新建会话」会在发送第一条消息后创建服务端会话。",
+        "如何继续电脑终端中的会话？" to "在聊天框输入消息可以发送到已打开的 ccdt 终端。终端等待确认时，请在电脑处理，或在会话菜单选择「关闭终端，在手机继续」。",
+        "如何查看电脑的后台服务？" to "在「远程控制」展开在线电脑，点选后台服务可读取最近 200 行日志或停止服务。",
+        "如何静音会话？" to "在会话菜单选择「静音会话」，需要再次接收通知时，选择「恢复会话通知」。",
         "如何移动或管理项目？" to "打开会话右上角菜单，选择「移到项目」。运行结束后可选择已就绪电脑的项目。远程控制的项目菜单支持重命名和移除，移除后会话保留为普通会话。",
     ),
     "审批与计划" to listOf(
-        "怎样处理工具审批？" to "阅读工具输入、目标和审批理由，再选择允许或拒绝。通知中心可以带你回到对应的会话。",
+        "怎样处理工具审批？" to "阅读工具输入、目标和审批理由，再选择允许或拒绝。限时审批可点「暂停倒计时」留出核对时间。通知中心可以带你回到对应的会话。",
         "怎样阅读和修改计划？" to "展开「Claude 的计划」阅读正文，选择执行方式后批准。也可以修改计划再执行，或填入意见后退回。",
     ),
     "账号与访问" to listOf(

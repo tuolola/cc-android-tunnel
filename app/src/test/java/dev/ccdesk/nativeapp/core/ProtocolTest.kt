@@ -58,8 +58,8 @@ class ProtocolTest {
     private fun event(sequence: Long, text: String = "part", id: String = "s") = json("sessionId" to id,"runId" to "r","sequence" to sequence,"createdAt" to "2026-01-01T00:00:00Z","payload" to json("type" to "text.delta","messageId" to "m","text" to text))
     private fun ready(socket: FakeSocket, historyId: String? = "history-1") {
         socket.observer.opened()
-        socket.frame(json("type" to "ready", "protocolVersion" to 29, "sessions" to JSONArray().put(session()),
-            "version" to "test", "historyId" to historyId, "projects" to JSONArray()))
+        socket.frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "sessions" to JSONArray().put(session()),
+            "historyId" to historyId, "projects" to JSONArray()))
     }
 
     private fun historyRequest(socket: FakeSocket, type: String = "session.subscribe", sessionId: String? = null) =
@@ -577,11 +577,12 @@ class ProtocolTest {
         try {
             repo.connectService("wss://example.test/ws","local-service-test-credential")
             val s = t.sockets.single(); ready(s); runCurrent()
-            assertEquals("auth",s.sent[0].getString("type")); assertEquals(29,s.sent[0].getInt("protocolVersion")); assertFalse(s.sent[0].getBoolean("tunnel"))
+            assertEquals("auth",s.sent[0].getString("type")); assertEquals(33,s.sent[0].getInt("protocolVersion")); assertFalse(s.sent[0].getBoolean("tunnel"))
             assertEquals("android-device",s.sent[1].getString("id"))
-            assertEquals(2,s.sent.size)
+            assertEquals(listOf("auth", "device", "session.status"), s.sent.map { it.getString("type") })
             assertEquals("online",repo.state.value.status)
-            s.frame(json("type" to "devices","devices" to JSONArray().put(json("id" to "server","server" to true,"ready" to true)))); runCurrent()
+            assertEquals("server",repo.state.value.serverDeviceId)
+            s.frame(json("type" to "devices","devices" to JSONArray())); runCurrent()
             assertEquals("server",repo.state.value.serverDeviceId)
             s.frame(json("type" to "connection.error","code" to "unauthorized","message" to "拒绝")); runCurrent()
             repo.foreground(false); repo.foreground(true); runCurrent(); advanceTimeBy(60_000); runCurrent()
@@ -639,14 +640,14 @@ class ProtocolTest {
     }
     @Test fun connectionPreloadsOneRealCatalogPerAvailableDeviceWithoutSelectingOrCreatingChats() = runTest {
         val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
-        fun deviceSession(id: String, device: String, server: Boolean = false) = session(id).put("device", json("id" to device, "server" to server))
+        fun deviceSession(id: String, device: String) = session(id).put("device", json("id" to device))
         try {
             repo.connectService("wss://example.test/ws", serviceCredential)
             val socket = t.sockets.single()
-            val rows = JSONArray().put(deviceSession("s", "server", true)).put(deviceSession("s2", "server", true))
+            val rows = JSONArray().put(deviceSession("s", "server")).put(deviceSession("s2", "server"))
                 .put(deviceSession("remote", "pc")).put(deviceSession("offline", "offline"))
                 .put(deviceSession("phone", "android-device"))
-            socket.frame(json("type" to "ready", "protocolVersion" to 29, "sessions" to rows)); runCurrent()
+            socket.frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to rows)); runCurrent()
             assertEquals(listOf("s"), socket.sent.filter { it.optString("type") == "session.status" }.map { it.getString("sessionId") })
             val presence = json("type" to "devices", "devices" to JSONArray()
                 .put(json("id" to "server", "server" to true, "ready" to true))
@@ -673,7 +674,7 @@ class ProtocolTest {
         val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
         try {
             repo.connectService("wss://example.test/ws", serviceCredential); val socket = t.sockets.single()
-            socket.frame(json("type" to "ready", "protocolVersion" to 29, "sessions" to JSONArray()))
+            socket.frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray()))
             socket.frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "server" to true, "ready" to true)))); runCurrent()
             assertFalse(socket.sent.any { it.optString("type") in setOf("server.session.create", "session.status") })
             val busy = session().put("activeRun", json("id" to "busy", "status" to "running"))
@@ -688,7 +689,7 @@ class ProtocolTest {
         val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
         try {
             repo.connectService("wss://example.test/ws", serviceCredential); val socket = t.sockets.single()
-            socket.frame(json("type" to "ready", "protocolVersion" to 29, "sessions" to JSONArray().put(session()).put(session("s2"))))
+            socket.frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray().put(session()).put(session("s2"))))
             socket.frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "server" to true)))); runCurrent()
             val read = socket.sent.single { it.optString("type") == "session.status" }
             val duplicate = async { repo.loadModelCatalog("s2") }; runCurrent()
@@ -873,7 +874,7 @@ class ProtocolTest {
             val pc = json("id" to "pc", "name" to "Desktop", "ready" to true)
             val project = json("device" to pc, "path" to "C:\\Work", "root" to "root", "name" to "工作项目")
             socket.observer.opened()
-            socket.frame(json("type" to "ready", "protocolVersion" to 29, "sessions" to JSONArray().put(session()),
+            socket.frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "sessions" to JSONArray().put(session()),
                 "projects" to JSONArray().put(project), "quota" to json("rateLimits" to null)))
             runCurrent()
             val target = repo.state.value.projects.single()
@@ -998,19 +999,93 @@ class ProtocolTest {
             assertEquals("setup",repo.state.value.status); assertTrue(t.credentials.isEmpty()); assertEquals("",t.endpoint)
         } finally { repo.dispose() }
     }
+    @Test fun terminalTextUsesTheShownTerminalAndRejectsStaleOrWaitingTargets() = runTest {
+        val transport = FakeTransport()
+        val repo = WorkbenchRepository(transport, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = transport.sockets.single()
+            ready(socket)
+            fun terminal(activity: String) = json("type" to "session.updated", "session" to session().put("activeRun",
+                json("id" to "tty", "surface" to "terminal", "status" to "running", "activity" to activity, "holder" to "电脑")))
+            socket.frame(terminal("working")); runCurrent()
+            val sending = async { repo.sendSessionText("s", " hello ", "tty") }; runCurrent()
+            val frame = socket.sent.last()
+            assertEquals("terminal.send", frame.getString("type"))
+            assertEquals("tty", frame.getString("terminalId"))
+            assertEquals("hello", frame.getString("text"))
+            socket.response(); runCurrent(); sending.await()
+            val count = socket.sent.size
+            socket.frame(terminal("waiting")); runCurrent()
+            assertTrue(runCatching { repo.sendSessionText("s", "answer", "tty") }.isFailure)
+            socket.frame(json("type" to "session.updated", "session" to session())); runCurrent()
+            assertTrue(runCatching { repo.sendSessionText("s", "wrong terminal", "tty") }.isFailure)
+            assertEquals(count, socket.sent.size)
+        } finally { repo.dispose() }
+    }
+
+    @Test fun backgroundServicesUseLatestDeviceListAndReturnTheRequestedLog() = runTest {
+        val transport = FakeTransport()
+        val repo = WorkbenchRepository(transport, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = transport.sockets.single()
+            ready(socket)
+            val service = json("name" to "watch", "state" to "running", "command" to "build --watch",
+                "cwd" to "/project", "startedAt" to "2026-12-07T00:00:00Z")
+            val device = json("id" to "pc", "ready" to true, "bg" to JSONArray().put(service))
+            socket.frame(json("type" to "devices", "devices" to JSONArray().put(device))); runCurrent()
+            assertEquals("watch", remoteComputers(repo.state.value).single().device.background.single().name)
+            val fields = json("deviceId" to "pc", "name" to "watch", "tail" to 200)
+            val log = async { repo.command("bg.log", fields) }; runCurrent()
+            val id = socket.sent.last().getString("requestId")
+            socket.frame(json("type" to "bg.log", "requestId" to id, "deviceId" to "pc", "name" to "watch", "content" to "built", "truncated" to false))
+            socket.response(id); runCurrent()
+            assertEquals("built", log.await().getString("content"))
+            socket.frame(json("type" to "devices", "devices" to JSONArray().put(device.put("bg", JSONArray())))); runCurrent()
+            assertTrue(remoteComputers(repo.state.value).single().device.background.isEmpty())
+        } finally { repo.dispose() }
+    }
+
+    @Test fun visibleSessionPresenceFollowsForegroundAndMutedSessionsSkipTerminalNotices() = runTest {
+        val transport = FakeTransport()
+        val repo = WorkbenchRepository(transport, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = transport.sockets.single()
+            ready(socket); runCurrent()
+            repo.openSession("s"); runCurrent()
+            repo.showSession("s"); runCurrent()
+            assertEquals("s", socket.sent.last { it.optString("type") == "presence" }.getString("sessionId"))
+            repo.foreground(false); runCurrent()
+            assertTrue(socket.sent.last { it.optString("type") == "presence" }.isNull("sessionId"))
+            repo.foreground(true); runCurrent()
+            assertEquals("s", socket.sent.last { it.optString("type") == "presence" }.getString("sessionId"))
+            repo.showSession(null)
+            socket.frame(json("type" to "session.notice", "sessionId" to "s", "kind" to "waiting")); runCurrent()
+            assertEquals("终端正在等待确认", repo.state.value.notices.single().body)
+            socket.frame(json("type" to "session.updated", "session" to session().put("muted",true)))
+            socket.frame(json("type" to "session.notice", "sessionId" to "s", "kind" to "done")); runCurrent()
+            assertEquals(1, repo.state.value.notices.size)
+        } finally { repo.dispose() }
+    }
+
     @Test fun malformedReadyMarkersAndCoercedProtocolVersionsAreRejectedBeforeDeviceIdentity() = runTest {
         val invalid = listOf(
-            json("protocolVersion" to "29"), json("protocolVersion" to 29.5), json("protocolVersion" to 26),
-            json("protocolVersion" to 29,"browser" to true),
-            json("protocolVersion" to 29,"browser" to "browser"),
-            json("protocolVersion" to 29,"browser" to JSONObject())
+            json("protocolVersion" to "33"), json("protocolVersion" to 33.5), json("protocolVersion" to 29), json("protocolVersion" to 32),
+            json("protocolVersion" to 33, "browser" to false), json("protocolVersion" to 33, "browser" to null),
+            json("protocolVersion" to 33,"browser" to true),
+            json("protocolVersion" to 33,"serverDeviceId" to ""), json("protocolVersion" to 33,"serverDeviceId" to 42),
+            json("protocolVersion" to 33,"projects" to null),
+            json("protocolVersion" to 33,"browser" to "browser"),
+            json("protocolVersion" to 33,"browser" to JSONObject())
         )
         for (fields in invalid) {
             val t = FakeTransport(); val repo = WorkbenchRepository(t,StandardTestDispatcher(testScheduler))
             try {
                 repo.connectService("wss://example.test/ws","instrumentation-only-service-token")
                 val socket = t.sockets.single(); socket.observer.opened()
-                socket.frame(fields.put("type","ready").put("sessions",JSONArray()))
+                socket.frame(fields.put("type","ready").put("version","0.3.27").put("adapter","simulation").put("connectionId","fixture-connection").apply { if (!has("serverDeviceId")) put("serverDeviceId","server"); if (!has("projects")) put("projects",JSONArray()) }.put("sessions",JSONArray()))
                 runCurrent()
                 assertEquals("offline",repo.state.value.status)
                 assertFalse(socket.sent.any { it.optString("type") == "device" })
@@ -1021,7 +1096,7 @@ class ProtocolTest {
         try {
             repo.connectService("wss://example.test/ws","instrumentation-only-service-token")
             val socket = t.sockets.single(); socket.observer.opened()
-            socket.frame(json("type" to "ready","protocolVersion" to 29,"browser" to false,"sessions" to JSONArray()))
+            socket.frame(json("type" to "ready","protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(),"sessions" to JSONArray()))
             runCurrent(); assertEquals("online",repo.state.value.status); assertTrue(socket.sent.any { it.optString("type") == "device" })
         } finally { repo.dispose() }
     }

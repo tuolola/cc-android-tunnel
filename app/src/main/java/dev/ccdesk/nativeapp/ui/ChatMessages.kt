@@ -289,7 +289,7 @@ internal class ReplyMenuPositionProvider(
     val plan = remember(isPlan, tool.input) {
         if (isPlan) runCatching { (JSONObject(tool.input).opt("plan") as? String)?.takeIf(String::isNotBlank) }.getOrNull() else null
     }
-    val label=if(tool.status.isNotEmpty())mapOf("completed" to "已完成","failed" to "失败","cancelled" to "已停止","unknown" to "状态未知","denied" to "已拒绝")[tool.status]?:tool.status else if(awaiting)when { isPlan -> "等待确认计划"; tool.name=="AskUserQuestion" -> "等待回答"; else -> "等待审批" } else if(tool.allowed==false)"已拒绝"else if(active)"进行中"else "已结束"
+    val label=if(tool.expired)"审批超时，已拒绝" else if(tool.status.isNotEmpty())mapOf("completed" to "已完成","failed" to "失败","cancelled" to "已停止","unknown" to "状态未知","denied" to "已拒绝")[tool.status]?:tool.status else if(awaiting)when { isPlan -> "等待确认计划"; tool.name=="AskUserQuestion" -> "等待回答"; else -> "等待审批" } else if(tool.allowed==false)"已拒绝"else if(active)"进行中"else "已结束"
     val open=awaiting||expanded||reveal
     val taskControls=tool.taskId.isNotEmpty()&&active&&tool.status.isEmpty()
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp).border(1.dp,if(awaiting)c.primary.copy(alpha=.5f)else c.border,RoundedCornerShape(16.dp)).background(c.card,RoundedCornerShape(16.dp)).padding(16.dp)){
@@ -313,6 +313,22 @@ internal class ReplyMenuPositionProvider(
                 }
                 if(tool.output.isNotEmpty())ToolOutput(tool.output);if(tool.result.isNotEmpty()&&tool.result!=tool.output)ToolOutput(tool.result);if(tool.exitCode!=null)DeskText("退出码 ${tool.exitCode}",size=12,color=c.mutedForeground)
             }}
+            if (awaiting && tool.deadline.isNotBlank()) {
+                val until = remember(tool.deadline) { runCatching { java.time.Instant.parse(tool.deadline).toEpochMilli() }.getOrNull() }
+                if (until != null) {
+                    var seconds by remember(until) { mutableLongStateOf(((until - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)) }
+                    LaunchedEffect(until) {
+                        while (seconds > 0) {
+                            delay(500)
+                            seconds = ((until - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
+                        }
+                    }
+                    DeskText("无人回应将在 ${seconds} 秒后拒绝", size = 13)
+                    DeskAction("暂停倒计时", !disabled && seconds > 0) {
+                        send("approval.hold", json("runId" to runId, "approvalId" to tool.approvalId))
+                    }
+                }
+            }
             DeskExpandable(awaiting){key(tool.approvalId){Box(Modifier.padding(top=12.dp)){
                 if (isPlan) PlanApproval(tool, runId, disabled || !awaiting, plan, planMode, send)
                 else Approval(tool,runId,disabled||!awaiting,send)

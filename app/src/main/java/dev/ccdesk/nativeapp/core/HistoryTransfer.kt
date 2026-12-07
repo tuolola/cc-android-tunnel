@@ -5,7 +5,7 @@ package dev.ccdesk.nativeapp.core
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Protocol 26 slices a JSON array by UTF-16 units, not by events or UTF-8 bytes. */
+/** The service slices a JSON array by UTF-16 units, not by events or UTF-8 bytes. */
 internal class HistoryTransfer(
     private val requestId: String,
     private val sessionId: String,

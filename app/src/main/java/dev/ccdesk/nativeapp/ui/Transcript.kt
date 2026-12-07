@@ -6,10 +6,11 @@ package dev.ccdesk.nativeapp.ui
 
 import androidx.compose.runtime.*
 import dev.ccdesk.nativeapp.core.DeskEvent
+import dev.ccdesk.nativeapp.core.words
 import org.json.JSONObject
 
 data class ToolData(val id:String,val name:String="工具调用",val input:String="",val output:String="",val result:String="",val status:String="",val elapsed:Double=0.0,val taskId:String="",val approvalId:String="",val allowed:Boolean?=null,val target:String="",val exitCode:Int?=null,
-    val approvalReason:String="", val safetyCheck:Boolean=false, val planMode:String="", val planEdited:Boolean=false)
+    val approvalReason:String="", val safetyCheck:Boolean=false, val planMode:String="", val planEdited:Boolean=false, val deadline:String="", val expired:Boolean=false)
 @Stable class ChatRow(val id:String,val runId:String,val kind:String,initial:String="") {
     var content by mutableStateOf(initial)
     var delivery by mutableStateOf("")
@@ -26,6 +27,8 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
     var context by mutableStateOf<JSONObject?>(null)
     var usage by mutableStateOf<JSONObject?>(null)
     var nativeModel by mutableStateOf("")
+    var statusSurface by mutableStateOf("")
+        private set
     var status by mutableStateOf("")
     var tasks by mutableStateOf<List<RunTask>>(emptyList())
     private val tools=mutableMapOf<String,ChatRow>()
@@ -38,7 +41,7 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
     private var previousFragments=emptyList<DeskEvent>()
     private val eventRows=mutableMapOf<String,ChatRow>()
     private fun eventKey(e:DeskEvent)=listOf(e.runId,e.sequence.toString(),e.payload.optString("type"),e.payload.optString("messageId"),e.payload.optString("toolId"),e.payload.optString("taskId"),e.payload.optString("stream")).joinToString("/")
-    private data class Checkpoint(val context:JSONObject?,val usage:JSONObject?,val model:String,val status:String,val tasks:List<RunTask>)
+    private data class Checkpoint(val context:JSONObject?,val usage:JSONObject?,val model:String,val status:String,val statusSurface:String,val tasks:List<RunTask>)
     private val checkpoints=mutableMapOf<String,Checkpoint>()
     fun update(events:List<DeskEvent>,fragments:List<DeskEvent>,active:String?) {
         // Aggregated fragment replacements normally only extend one string. Avoid
@@ -65,10 +68,10 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
             rows.removeAll{it.runId in affected};tools.entries.removeAll{it.value.runId in affected};approvals.entries.removeAll{it.value.runId in affected};users.entries.removeAll{it.value.runId in affected};block=null
             eventRows.entries.removeAll{it.value.runId in affected}
             val checkpoint=all.getOrNull(common)?.runId?.let{checkpoints[it]}
-            context=checkpoint?.context;usage=checkpoint?.usage;nativeModel=checkpoint?.model.orEmpty();status=checkpoint?.status.orEmpty();tasks=checkpoint?.tasks.orEmpty()
+            context=checkpoint?.context;usage=checkpoint?.usage;nativeModel=checkpoint?.model.orEmpty();status=checkpoint?.status.orEmpty();statusSurface=checkpoint?.statusSurface.orEmpty();tasks=checkpoint?.tasks.orEmpty()
             affected.forEach{checkpoints.remove(it)}
         }
-        for(i in from until all.size){val e=all[i];checkpoints.putIfAbsent(e.runId,Checkpoint(context,usage,nativeModel,status,tasks));apply(e,active)}
+        for(i in from until all.size){val e=all[i];checkpoints.putIfAbsent(e.runId,Checkpoint(context,usage,nativeModel,status,statusSurface,tasks));apply(e,active)}
         previous=all;previousActive=active;previousEvents=events;previousFragments=fragments
     }
     private fun add(e:DeskEvent,kind:String,text:String="",id:String="${e.runId}/$kind/${e.sequence}"):ChatRow = ChatRow(id,e.runId,kind,text).also{rows.add(it)}
@@ -85,12 +88,13 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
             "tool.output"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(output=row.tool!!.output+p.optString("text"));eventRows[eventKey(e)]=row}
             "tool.progress"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(elapsed=p.optDouble("elapsedSeconds",0.0))}
             "tool.task"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(taskId=p.optString("taskId"))}
-            "tool.result"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(result=p.optString("output"),status=p.optString("status"),exitCode=if(p.isNull("exitCode"))null else p.optInt("exitCode"))}
-            "approval.requested"->{val row=tool(e,p.optString("toolId"));val id=p.optString("approvalId");row.tool=row.tool!!.copy(approvalId=id, approvalReason=p.optString("reason"), safetyCheck=p.optBoolean("safetyCheck"));approvals[id]=row}
-            "approval.resolved"->approvals[p.optString("approvalId")]?.let{it.tool=it.tool!!.copy(allowed=p.optBoolean("allowed"), planMode=p.optString("mode"), planEdited=p.optBoolean("edited"))}
-            "run.status"->{status=p.optString("status");if(status in listOf("completed","cancelled","failed")){block=null;add(e,"status",listOfNotNull(runLabels[status],p.optString("reason").takeIf{it.isNotEmpty()}).joinToString(" · "))}}
-            "run.error"->add(e,"error",p.optString("message"))
-            "native.notice"->add(e,"notice",p.optString("text"))
+            "tool.result"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(result=p.words("phrase",p.optString("output")),status=p.optString("status"),exitCode=if(p.isNull("exitCode"))null else p.optInt("exitCode"))}
+            "approval.requested"->{val row=tool(e,p.optString("toolId"));val id=p.optString("approvalId");row.tool=row.tool!!.copy(approvalId=id, approvalReason=p.optString("reason"), safetyCheck=p.optBoolean("safetyCheck"), deadline=p.optString("deadline"));approvals[id]=row}
+            "approval.held"->approvals[p.optString("approvalId")]?.let{it.tool=it.tool!!.copy(deadline="")}
+            "approval.resolved"->approvals[p.optString("approvalId")]?.let{it.tool=it.tool!!.copy(allowed=p.optBoolean("allowed"), planMode=p.optString("mode"), planEdited=p.optBoolean("edited"), expired=p.optBoolean("expired"), deadline="")}
+            "run.status"->{status=p.optString("status");statusSurface=p.optString("surface");if(status in listOf("completed","cancelled","failed")){block=null;add(e,"status",listOfNotNull(runLabels[status],p.words("reason").takeIf{it.isNotEmpty()}).joinToString(" · "))}}
+            "run.error"->add(e,"error",p.words("phrase",p.optString("message")))
+            "native.notice"->add(e,"notice",p.words("text"))
             "native.mode"->permissionNames[p.optString("permissionMode")]?.let { add(e, "notice", "审批模式已切换为$it") }
             "native.compact"->add(e,"notice","上下文已压缩"+if(p.isNull("previousTokens"))"" else " · 原有 ${p.optLong("previousTokens")} tokens")
             "native.session"->nativeModel=p.optString("model")

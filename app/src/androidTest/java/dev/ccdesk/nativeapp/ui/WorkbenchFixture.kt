@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * In-memory protocol 26 peer for UI tests. It never opens a socket, reads credentials or
+ * In-memory workbench peer for UI tests. It never opens a socket, reads credentials or
  * contacts a service; it answers subscribe and create requests like the workbench does.
  */
 internal class FixtureTransport(private val device: JSONObject = json("id" to "server", "name" to "Fixture server")) : WorkbenchTransport {
@@ -48,8 +48,8 @@ internal class FixtureTransport(private val device: JSONObject = json("id" to "s
                 val request = JSONObject(text); sent += request
                 if (request.optString("type") == "auth") {
                     check(request.optString("token") == "fixture-service-token-0123456789")
-                    check(request.optInt("protocolVersion") == 29 && !request.optBoolean("tunnel", true))
-                    frame(json("type" to "ready", "protocolVersion" to 29, "sessions" to JSONArray(sessions)))
+                    check(request.optInt("protocolVersion") == 33 && !request.optBoolean("tunnel", true))
+                    frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray(sessions)))
                     frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "name" to "Fixture server", "server" to true, "ready" to true))))
                 }
                 val id = request.optString("requestId")

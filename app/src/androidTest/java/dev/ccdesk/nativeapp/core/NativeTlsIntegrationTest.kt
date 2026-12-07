@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Real Android networking and Keystore against a local, disposable protocol-26 fixture.
+ * Real Android networking and Keystore against a local, disposable workbench fixture.
  * No application fixture switch, real account, external service, or stored user data is used.
  */
 @RunWith(AndroidJUnit4::class)
@@ -106,9 +106,9 @@ class NativeTlsIntegrationTest {
                     frames.update { it + ObservedFrame(connection,frame) }
                     when (frame.optString("type")) {
                         "auth" -> {
-                            val valid = frame.optInt("protocolVersion") == 29 && frame.optString("token") == serviceToken && !frame.optBoolean("tunnel",true)
+                            val valid = frame.optInt("protocolVersion") == 33 && frame.optString("token") == serviceToken && !frame.optBoolean("tunnel",true)
                             if (!valid) { webSocket.close(4001,"Invalid fixture authentication"); return }
-                            val ready = json("type" to "ready","protocolVersion" to 29,"version" to "instrumentation-fixture","sessions" to JSONArray().put(session()))
+                            val ready = json("type" to "ready","protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),"sessions" to JSONArray().put(session()))
                             webSocket.send(ready.toString())
                             webSocket.send(json("type" to "devices","devices" to JSONArray().put(json("id" to "fixture-server","name" to "Fixture server","server" to true,"ready" to true))).toString())
                         }
@@ -207,7 +207,7 @@ class NativeTlsIntegrationTest {
             awaitState(repo) { it.status == "online" }
             stage = "initial authentication and device identity"
             val auth = fixture.frame("auth",1)
-            assertEquals(29,auth.getInt("protocolVersion")); assertEquals(fixture.serviceToken,auth.getString("token")); assertFalse(auth.getBoolean("tunnel"))
+            assertEquals(33,auth.getInt("protocolVersion")); assertEquals(fixture.serviceToken,auth.getString("token")); assertFalse(auth.getBoolean("tunnel"))
             assertEquals("CC Android Tunnel",auth.getString("deviceName"))
             val identity = fixture.frame("device",1).getString("id")
             assertTrue(identity.isNotBlank())
