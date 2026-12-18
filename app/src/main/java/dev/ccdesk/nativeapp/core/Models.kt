@@ -33,15 +33,35 @@ data class ActiveRun(val id: String, val status: String, val connectionId: Strin
 }
 data class Session(val id: String, val title: String = "新会话", val projectPath: String = "", val device: Device? = null,
     val createdAt: String = "", val updatedAt: String = "", val permissionMode: String = "", val model: String? = null,
-    val effort: String? = null, val activeRun: ActiveRun? = null, val modeBeforePlan: String? = null, val muted: Boolean = false) {
-    companion object { fun from(o: JSONObject) = Session(o.getString("id"),o.optString("title","新会话"),o.optString("projectPath"),o.optJSONObject("device")?.let(Device::from),o.optString("createdAt"),o.optString("updatedAt"),o.optString("permissionMode"),o.stringOrNull("model"),o.stringOrNull("effort"),o.optJSONObject("activeRun")?.let(ActiveRun::from),o.stringOrNull("modeBeforePlan"),o.optBoolean("muted")) }
+    val effort: String? = null, val activeRun: ActiveRun? = null, val modeBeforePlan: String? = null, val muted: Boolean = false,
+    val queued: QueueSummary? = null, val memory: MemorySource? = null) {
+    companion object {
+        fun from(o: JSONObject) = Session(
+            o.getString("id"), o.optString("title","新会话"), o.optString("projectPath"),
+            o.optJSONObject("device")?.let(Device::from), o.optString("createdAt"), o.optString("updatedAt"),
+            o.optString("permissionMode"), o.stringOrNull("model"), o.stringOrNull("effort"),
+            o.optJSONObject("activeRun")?.let(ActiveRun::from), o.stringOrNull("modeBeforePlan"), o.optBoolean("muted"),
+            o.optJSONObject("queued")?.let(QueueSummary::from),
+            o.optJSONObject("memory")?.let { MemorySource(it.getString("device"), it.getString("path")) },
+        )
+    }
 }
-data class Project(val device: Device, val path: String, val root: String, val name: String? = null) {
+data class MemorySource(val device: String, val path: String) {
+    fun matches(project: Project) = device == project.device.id && projectPathKey(path) == projectPathKey(project.path)
+}
+data class ProjectMemory(val group: String, val manual: Boolean = false, val overfull: Boolean = false)
+data class Project(val device: Device, val path: String, val root: String, val name: String? = null,
+    val remote: String? = null, val memory: ProjectMemory? = null) {
     val label: String get() = name ?: (if (isWindowsPath(path)) path.replace('\\', '/') else path)
         .trimEnd('/').substringAfterLast('/').ifEmpty { path }
 
     companion object {
-        fun from(o: JSONObject) = Project(Device.from(o.getJSONObject("device")), o.getString("path"), o.getString("root"), o.stringOrNull("name"))
+        fun from(o: JSONObject) = Project(
+            Device.from(o.getJSONObject("device")), o.getString("path"), o.getString("root"), o.stringOrNull("name"),
+            o.stringOrNull("remote"), o.optJSONObject("memory")?.let {
+                ProjectMemory(it.getString("group"), it.optBoolean("manual"), it.optBoolean("overfull"))
+            },
+        )
     }
 }
 
@@ -68,10 +88,15 @@ data class WorkbenchState(val status: String = "loading", val endpoint: String =
     val defaultModel: String? = null, val sessions: List<Session> = emptyList(),
     val devices: List<Device> = emptyList(), val selectedId: String? = null, val histories: Map<String, History> = emptyMap(),
     val modelCatalogs: Map<String,Catalog> = emptyMap(), val pins: List<String> = emptyList(), val notices: List<Notice> = emptyList(),
-    val account: JSONObject? = null, val webSettings: JSONObject? = null, val usageSummary: JSONObject? = null, val usagePage: JSONObject? = null,
+    val account: JSONObject? = null, val webSettings: JSONObject? = null,
     val localDeviceId: String? = null,
     val modelCatalogLoading: Set<String> = emptySet(), val modelCatalogErrors: Map<String,String> = emptyMap(),
-    val projects: List<Project> = emptyList(), val quota: JSONObject? = null)
+    val projects: List<Project> = emptyList(), val quota: JSONObject? = null,
+    val adapter: String? = null, val queue: MessageQueue? = null,
+    val identity: ServiceIdentity? = null, val claudeVersions: JSONObject? = null) {
+    val usesApiKey: Boolean get() = account?.optString("use") == "api-key"
+    val accountReady: Boolean get() = usesApiKey || account?.optBoolean("loggedIn") == true
+}
 data class Preferences(val pins: List<String> = emptyList(), val notices: List<Notice> = emptyList())
 
 private fun fragmentKey(p: JSONObject) = listOf(p.optString("type"), p.stringOrNull("messageId") ?: p.stringOrNull("toolId") ?: p.stringOrNull("taskId") ?: "", p.optString("stream")).joinToString("/")

@@ -46,7 +46,7 @@ class AppUpdateIntegrationTest {
     private val release = AppRelease(
         version = "9.2.0", tagName = "v9.2.0", name = "Integration fixture release 9.2.0",
         releaseUrl = "https://github.com/tuolola/cc-android-tunnel/releases/tag/v9.2.0",
-        apkUrl = "https://github.com/tuolola/cc-android-tunnel/releases/download/v9.2.0/CCtunnel.apk",
+        apkUrl = "https://github.com/tuolola/cc-android-tunnel/releases/download/v9.2.0/CCtunnel-9.2.0.apk",
         body = notes, prerelease = false, sha256 = "0123456789abcdef".repeat(4),
     )
 

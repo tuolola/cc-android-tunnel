@@ -11,8 +11,8 @@ android {
         applicationId = "dev.ccdesk.nativeapp"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.8-native"
+        versionCode = 15
+        versionName = "1.0.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -71,6 +71,7 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.3.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.re2j:re2j:1.8")
     implementation("io.noties.markwon:core:4.6.2")
     implementation("io.noties.markwon:ext-tables:4.6.2")
     implementation("io.noties.markwon:ext-strikethrough:4.6.2")

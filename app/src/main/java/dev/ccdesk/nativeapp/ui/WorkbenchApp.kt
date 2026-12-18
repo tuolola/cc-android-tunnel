@@ -48,6 +48,9 @@ import java.util.UUID
 
 @Composable fun WorkbenchApp(repository:WorkbenchRepository,requestedRoute:String?=null,onRouteConsumed:()->Unit={}) = DeskTheme {
     val state by repository.state.collectAsState()
+    LaunchedEffect(repository, state.endpoint, state.status, state.adapter) {
+        if (state.status == "online" && state.adapter == "claude-code") runCatching { repository.command("account.status") }
+    }
     val keyboard=LocalSoftwareKeyboardController.current
     var route by rememberSaveable{mutableStateOf("")}
     var primaryRoute by rememberSaveable{mutableStateOf("")}
@@ -160,7 +163,7 @@ import java.util.UUID
                 DeskField(query,{query=it},"搜索会话内容",Modifier.weight(1f),autoFocus=true)
                 DeskIconButton("x","关闭会话搜索"){keyboard?.hide();query="";searching=false}
             }else{
-                DeskText(androidx.compose.ui.res.stringResource(R.string.app_name),Modifier.weight(1f),size=23,weight=FontWeight.Bold,maxLines=1)
+                DeskText(state.identity?.name ?: androidx.compose.ui.res.stringResource(R.string.app_name),Modifier.weight(1f),size=23,weight=FontWeight.Bold,maxLines=1)
                 DrawerCircleButton("search","搜索会话"){searching=true}
             }
         }
@@ -171,10 +174,10 @@ import java.util.UUID
                 item{DrawerItem("帮助中心","circle-help",route=="help"){navigate("help")}}
                 if(pinned.isNotEmpty()){
                     item{DeskText("置顶",Modifier.padding(start=32.dp,top=32.dp,bottom=14.dp),size=16,weight=FontWeight.Medium)}
-                    items(pinned,key={"pin:"+it.id}){session->DrawerItem(session.title,"pin",state.selectedId==session.id){repo.openSession(session.id);navigate("")}}
+                    items(pinned,key={"pin:"+it.id}){session->DrawerItem(session.title,"pin",state.selectedId==session.id,queue=session.queued){repo.openSession(session.id);navigate("")}}
                 }
                 item{DeskText("聊天",Modifier.padding(start=32.dp,top=32.dp,bottom=14.dp),size=16,weight=FontWeight.Medium)}
-                items(if(search.isEmpty())recent.take(recentLimit)else recent,key={"recent:"+it.id}){session->DrawerItem(session.title,selected=state.selectedId==session.id){repo.openSession(session.id);navigate("")}}
+                items(if(search.isEmpty())recent.take(recentLimit)else recent,key={"recent:"+it.id}){session->DrawerItem(session.title,selected=state.selectedId==session.id,queue=session.queued){repo.openSession(session.id);navigate("")}}
                 if(recent.isEmpty()&&pinned.isEmpty())item{DeskText(if(search.isEmpty())"你的聊天会显示在这里"else"没有匹配的会话",Modifier.padding(horizontal=32.dp,vertical=12.dp),size=14,color=c.mutedForeground)}
                 // ready.sessions already contains the server's session list. Reveal older entries
                 // here without navigating away or confusing this with message-history pagination.
@@ -188,7 +191,8 @@ import java.util.UUID
                 DeskText("聊天",size=16,color=c.onPrimary,weight=FontWeight.SemiBold)
             }
             Box{
-                DrawerCircleButton("circle-user-round","工作台菜单",size=48.dp,iconSize=26.dp){navigate("settings")}
+                if (state.identity != null) ServiceMenuBadge(state.identity) { navigate("settings") }
+                else DrawerCircleButton("circle-user-round","工作台菜单",size=48.dp,iconSize=26.dp){navigate("settings")}
                 Box(Modifier.align(Alignment.TopEnd).padding(3.dp)){AppUpdateBadge()}
             }
         }
@@ -206,11 +210,12 @@ import java.util.UUID
         DeskIcon(name,size=iconSize)
     }
 }
-@Composable private fun DrawerItem(label:String,icon:String?=null,selected:Boolean=false,badge:Int=0,onClick:()->Unit){
+@Composable private fun DrawerItem(label:String,icon:String?=null,selected:Boolean=false,badge:Int=0,queue:QueueSummary?=null,onClick:()->Unit){
     val c=LocalDeskColors.current
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).deskPressable(c.accent,0.dp,selected=selected,onClick=onClick).semantics{role=Role.Button;this.selected=selected}.padding(start=32.dp,end=24.dp,top=10.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
         icon?.let{DeskIcon(it,size=24.dp,strokeWidth=2f)}
         NativeSpanText(label,Modifier.weight(1f),size=16,lineHeight=24,maxLines=1,selectable=false)
+        if (queue != null) DeskText(queue.label(), size = 12, color = if (queue.paused) c.primary else c.mutedForeground)
         if(badge>0)DeskText("$badge",size=12,color=c.mutedForeground)
     }
 }
@@ -240,7 +245,10 @@ import java.util.UUID
     val unavailable = !online || (!atServer && device?.ready != true)
     val terminal = active?.takeIf { it.surface == "terminal" }
     val readOnly = unavailable || terminal != null
-    val composerLocked = unavailable || terminal?.activity == "waiting"
+    val queue = state.queue?.takeIf { it.sessionId == session.id }
+    val composerLocked = unavailable || terminal?.activity == "waiting" || history?.loading == true || history?.loadError != null
+    val canQueue = !composerLocked && terminal == null && queue != null && (active != null || queue.items.isNotEmpty())
+    val mayInterrupt = active == null || state.adapter == "claude-code"
     val moveTargets = remember(state.devices, state.projects, state.localDeviceId, state.serverDeviceId, session.device, session.projectPath) {
         val onlineDevices = state.devices.filter { it.ready == true }.mapTo(mutableSetOf()) { it.id }
         state.projects.filter { it.device.id in onlineDevices && it.device.id != state.localDeviceId &&
@@ -249,7 +257,7 @@ import java.util.UUID
     val reason=when{!online->if(state.status=="connecting")"正在重新连接工作台" else "工作台连接已断开";!atServer&&device==null->"设备离线";!atServer&&device?.ready!=true->"设备执行通道未就绪";terminal!=null->listOfNotNull(terminal.holder, when(terminal.activity){"waiting"->"终端等待确认";"working"->"终端工作中";else->"终端已打开"}).joinToString(" · ");else->""}
     val drafts=remember(state.endpoint,state.authenticated){mutableStateMapOf<String,String>()};val draftKey=session.id
     val input=drafts[draftKey].orEmpty()
-    var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var sheet by remember{mutableStateOf("")};var search by remember(session.id){mutableStateOf(false)};var query by remember(session.id){mutableStateOf("")};var match by remember{mutableIntStateOf(0)}
+    var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var sheet by remember{mutableStateOf("")};var search by remember(session.id){mutableStateOf(false)}
     val canMove = online && session.id.isNotEmpty() && active == null && !busy
     var sessionStats by remember(state.endpoint, session.id) { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(sheet, online, session.id, active?.id) {
@@ -304,14 +312,23 @@ import java.util.UUID
     LaunchedEffect(list,session.id){snapshotFlow{list.layoutInfo.viewportSize.height}.collect{if(it>0&&following)scrollToEnd()}}
     LaunchedEffect(session.id,rowLayoutVersion){if(following)scrollToEnd()}
     val rows=projection.rows
-    val word=if(search)query.trim().lowercase()else "";val hits=if(word.isEmpty())emptyList()else rows.indices.filter{rows[it].searchable().lowercase().contains(word)};val focus=hits.getOrNull(match.coerceAtMost((hits.size-1).coerceAtLeast(0)))
-    var searchedPage by remember(session.id){mutableStateOf("")}
-    LaunchedEffect(session.id,rows.size,history?.fragments,history?.events?.size){if(rows.isNotEmpty()&&(initial||following)){scrollToEnd();initial=false}}
-    LaunchedEffect(session.id,focus){if(focus!=null){following=false;list.animateScrollToItem(focus+(if(history?.hasEarlier==true&&online)1 else 0),scrollOffset=-(list.layoutInfo.viewportSize.height*.3f).toInt())}}
-    LaunchedEffect(word,history?.events?.firstOrNull()?.sequence,history?.loading){val cursor="$word/${history?.events?.firstOrNull()?.sequence}";if(word.isNotEmpty()&&hits.isEmpty()&&online&&history?.hasEarlier==true&&!history.loading&&searchedPage!=cursor){delay(280);searchedPage=cursor;try{repo.loadEarlier(session.id)}catch(e:Exception){error=e.message.orEmpty()}}}
+    fun earlier() {
+        scope.launch {
+            try { repo.loadEarlier(session.id) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message.orEmpty() }
+        }
+    }
+    val find = rememberFindState(session.id, search, rows, list, history, online, { following = false }, { earlier() })
+    val focused = find.current
+    LaunchedEffect(session.id, rows.size, history?.fragments, history?.events?.size) {
+        if (rows.isNotEmpty() && focused == null && (initial || following)) { scrollToEnd(); initial = false }
+    }
     suspend fun send(type: String, fields: JSONObject = JSONObject()): Boolean {
         val blocked = when (type) {
             "message.send" -> composerLocked
+            "queue.add" -> !canQueue
+            "session.compact" -> unavailable || history?.loading == true || history?.loadError != null
             "terminal.close" -> unavailable
             "session.mute" -> !online
             else -> readOnly
@@ -321,13 +338,19 @@ import java.util.UUID
         error = ""
         return try {
             val id = ensureSession()
-            if (type == "message.send") {
+            if (type == "queue.add") {
+                repo.enqueue(id, fields.getString("text"))
+            } else if (type == "session.compact") {
+                repo.compact(id, active)
+            } else if (type == "message.send") {
+                check(terminal != null || mayInterrupt) { "模拟会话运行中，请选择排队发送。" }
                 if (terminal == null && draftChosen && (session.id.isEmpty() || id == firstTarget)) {
                     repo.configureModel(id, draftModel, draftEffort)
                     draftChosen = false
                 }
                 repo.sendSessionText(id, fields.getString("text"), terminal?.id)
             } else {
+                if (type == "session.status" && state.usesApiKey) fields.put("quota", false)
                 repo.command(type, fields.put("sessionId", id))
             }
             true
@@ -344,9 +367,33 @@ import java.util.UUID
     val openSheet:(String)->Unit={keyboard?.hide();sheet=it}
     val label=when(active?.waiting){"question"->"等待回答";"plan"->"等待确认计划";"background"->"后台任务运行中";else->active?.status?.let{runLabels[it]?:it}.orEmpty()}
     val canContinue=active==null&&projection.status in listOf("failed","cancelled")&&projection.statusSurface!="terminal"&&!readOnly
+    fun submitDraft(queued: Boolean) {
+        if (busy || input.isBlank() || composerLocked) return
+        val text = input
+        scope.launch {
+            if (send(if (queued) "queue.add" else "message.send", json("text" to text.trim()))) {
+                haptics.confirm()
+                if (drafts[draftKey] == text) drafts[draftKey] = ""
+                val target = firstTarget
+                if (draftKey.isEmpty() && target != null && drafts[target] == text) drafts[target] = ""
+            }
+        }
+    }
+    fun queueAction(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = ""
+        scope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "队列操作失败。" }
+            finally { busy = false }
+        }
+    }
+    fun resume() = queueAction { repo.resumeQueue(session.id, canContinue) }
     // Model selection state, shown inside the composer.
     val model=if(draftChosen&&(session.id.isEmpty()||session.id==firstTarget))draftModel else session.model;val effort=if(draftChosen&&(session.id.isEmpty()||session.id==firstTarget))draftEffort else session.effort
-    val catalogKey=session.device?.id?:state.serverDeviceId?:session.id
+    val catalogKey = if (session.id.isEmpty()) state.serverDeviceId else session.device?.id
     val catalog=state.modelCatalogs[catalogKey]
     val serverSessions=state.sessions.filter{state.serverDeviceId!=null && it.device?.id==state.serverDeviceId}
     val querySession=if(session.id.isEmpty())serverSessions.firstOrNull{it.activeRun==null}?.id else session.id
@@ -370,12 +417,16 @@ import java.util.UUID
                 DeskIconButton("ellipsis-vertical","会话菜单",iconSize=24.dp,selected=menu=="chat"){keyboard?.hide();menu="chat"}
             }
         }
-        DeskExpandable(search){Row(Modifier.fillMaxWidth().background(c.card).padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){DeskField(query,{query=it;match=0},"查找对话内容",Modifier.weight(1f).padding(horizontal=4.dp),autoFocus=true);if(word.isNotEmpty())DeskText(if(history?.loading==true)"查找中"else if(hits.isEmpty())"无匹配"else "${match.coerceAtMost(hits.lastIndex)+1}/${hits.size}",size=12,color=c.mutedForeground);DeskIconButton("chevron-up","上一个结果",hits.size>1){match=(match+hits.size-1)%hits.size};DeskIconButton("chevron-down","下一个结果",hits.size>1){match=(match+1)%hits.size};DeskIconButton("x","关闭查找"){search=false;query=""}}}
-        DeskExpandable(search&&word.isNotEmpty()&&hits.isNotEmpty()&&history?.hasEarlier==true&&online){Box(Modifier.fillMaxWidth().background(c.card).padding(horizontal=12.dp)){DeskAction("查找更早记录",history?.loading!=true,loading=history?.loading==true){scope.launch{try{repo.loadEarlier(session.id)}catch(e:Exception){error=e.message.orEmpty()}}}}}
+        DeskExpandable(search) { ConversationFindBar(find, history?.loading == true) { search = false } }
+        DeskExpandable(search && find.result.hits.isNotEmpty() && history?.hasEarlier == true && online) {
+            Box(Modifier.fillMaxWidth().background(c.card).padding(horizontal = 12.dp)) {
+                DeskAction("查找更早记录", history?.loading != true, loading = history?.loading == true) { earlier() }
+            }
+        }
         DeskExpandable(!guest&&(reason.isNotEmpty()||label.isNotEmpty()||canContinue)){Row(Modifier.fillMaxWidth().background(c.muted).padding(horizontal=16.dp,vertical=6.dp).animateContentSize(DeskMotion.layoutSize),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             AnimatedContent(if(reason.isNotEmpty())reason else label.ifEmpty{"上一轮已结束"},Modifier.weight(1f),transitionSpec={fadeIn(DeskMotion.fadeIn())togetherWith fadeOut(DeskMotion.fadeOut())},contentAlignment=Alignment.CenterStart,label="status"){DeskText(it,size=12,color=c.mutedForeground)}
             if(!online)DeskLink("连接设置",weight=FontWeight.SemiBold,color=c.foreground){navigate("connection")}
-            if(canContinue)DeskAction("继续上一轮",!busy){command("run.continue",JSONObject())}
+            if(canContinue)DeskAction("继续上一轮", !busy && queue != null && history?.loading != true) { resume() }
             if(projection.tasks.isNotEmpty())DeskLink("后台任务 ${projection.tasks.size}",color=c.foreground){openSheet("settings")}
         }}
         val failure=error.ifEmpty{state.error?:history?.loadError.orEmpty()}
@@ -386,7 +437,17 @@ import java.util.UUID
             LazyColumn(Modifier.fillMaxSize(),state=list,contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp)){
                 if(history?.hasEarlier==true&&online)item(key="earlier"){DeskAction(if(history.loading)"正在加载…"else "加载更早的记录",!history.loading,loading=history.loading){scope.launch{try{repo.loadEarlier(session.id)}catch(e:Exception){error=e.message.orEmpty()}}}}
                 // Stable row ids: a streamed chunk updates one row in place; only newly inserted rows fade in.
-                itemsIndexed(rows,key={_,r->r.id},contentType={_,r->r.kind}){i,row->ChatTranscriptRow(row,active?.id==row.runId,readOnly||busy,focus==i,modifier=Modifier.animateItem(fadeInSpec=DeskMotion.fadeIn(),placementSpec=null,fadeOutSpec=DeskMotion.fadeOut()),onHeightChange={rowLayoutVersion++},showActions=row.kind=="reply"&&active?.id!=row.runId&&rows.drop(i+1).none{it.runId==row.runId&&it.kind=="reply"},actionText=rows.filter{it.runId==row.runId&&it.kind=="reply"}.joinToString("\n\n"){it.content},planMode=session.modeBeforePlan,send=command)}
+                itemsIndexed(rows, key = { _, r -> r.id }, contentType = { _, r -> r.kind }) { i, row ->
+                    val hit = focused?.takeIf { it.row == i && it.id == row.id }
+                    CompositionLocalProvider(LocalSearchHit provides hit) {
+                        ChatTranscriptRow(row, active?.id == row.runId, readOnly || busy, hit != null,
+                            modifier = Modifier.animateItem(fadeInSpec = DeskMotion.fadeIn(), placementSpec = null, fadeOutSpec = DeskMotion.fadeOut()),
+                            onHeightChange = { rowLayoutVersion++ },
+                            showActions = row.kind == "reply" && active?.id != row.runId && rows.drop(i + 1).none { it.runId == row.runId && it.kind == "reply" },
+                            actionText = rows.filter { it.runId == row.runId && it.kind == "reply" }.joinToString("\n\n") { it.content },
+                            planMode = session.modeBeforePlan, send = command)
+                    }
+                }
             }
             if(rows.isEmpty()&&session.id.isEmpty()&&history?.loading!=true){
                 Column(Modifier.align(Alignment.Center).padding(horizontal=32.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -403,6 +464,18 @@ import java.util.UUID
             }
         }
         Column(Modifier.fillMaxWidth().widthIn(max=800.dp).align(Alignment.CenterHorizontally).padding(start=12.dp,end=12.dp,bottom=8.dp,top=4.dp)) {
+            if (state.usesApiKey || queue?.items?.isNotEmpty() == true || (canQueue && input.isNotBlank())) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (queue != null && queue.items.isNotEmpty()) {
+                        DeskLink(QueueSummary(queue.items.size, queue.paused).label(), color = c.primary) {
+                            error = ""; openSheet("queue")
+                        }
+                    }
+                    if (state.usesApiKey) DeskText("API Key · 按量", Modifier.weight(1f), size = 12, color = c.mutedForeground, maxLines = 1)
+                    else Spacer(Modifier.weight(1f))
+                    if (canQueue && input.isNotBlank()) DeskAction("排队发送", !busy) { submitDraft(true) }
+                }
+            }
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).deskFloatingSurface(RoundedCornerShape(26.dp),18.dp).animateContentSize(DeskMotion.layoutSize).padding(horizontal=4.dp,vertical=2.dp),verticalAlignment=Alignment.Bottom){
                 if(clientSession)PermissionPickerEntry(permissionNames[session.permissionMode]?:session.permissionMode,sheet=="permissions",{openSheet("permissions")},Modifier.widthIn(max=112.dp).align(Alignment.CenterVertically))
                 Box(Modifier.weight(1f).align(Alignment.CenterVertically).padding(start=if(clientSession)4.dp else 12.dp)){
@@ -413,9 +486,10 @@ import java.util.UUID
                 val stopping=stop&&cancelRequested==active?.id
                 val disabled=composerLocked||busy||(input.isBlank()&&!stop)||stopping
                 Box(Modifier.padding(horizontal=4.dp,vertical=5.dp)){
-                    SendButton(if(busy||stopping)SendMode.Busy else if(stop)SendMode.Stop else SendMode.Send,!disabled,stop){
+                    SendButton(if(busy||stopping)SendMode.Busy else if(stop)SendMode.Stop else SendMode.Send,!disabled,stop,
+                        onQueue = if (canQueue && !stop) ({ submitDraft(true) }) else null) {
                         if(stop){val run=active!!.id;cancelRequested=run;haptics.tap();scope.launch{if(!send("run.cancel",json("runId" to run)))cancelRequested=null}}
-                        else{haptics.confirm();val text=input;scope.launch{if(send("message.send",json("text" to text.trim()))){if(drafts[draftKey]==text)drafts[draftKey]="";val target=repo.state.value.selectedId;if(draftKey.isEmpty()&&target!=null&&drafts[target]==text)drafts[target]=""}}}
+                        else submitDraft(queued = false)
                     }
                 }
             }
@@ -425,6 +499,9 @@ import java.util.UUID
         ChatMenuItem("在聊天中查找","search"){menu="";search=true}
         ChatMenuItem("刷新会话","refresh-cw",enabled=!guest&&!readOnly&&!busy&&!creatingSession&&session.id.isNotBlank()){
             menu="";scope.launch{send("session.status",json("quota" to true))}
+        }
+        if (session.id.isNotEmpty()) {
+            ChatMenuItem("上下文与用量", "chart-column") { menu = ""; openSheet("settings") }
         }
         if (terminal != null) {
             ChatMenuItem("关闭终端，在手机继续", "message-circle", enabled = !unavailable && !busy) {
@@ -436,8 +513,23 @@ import java.util.UUID
                 menu = ""; command("session.mute", json("muted" to !session.muted))
             }
         }
+        if (session.id.isNotEmpty() && (state.projects.isNotEmpty() || session.memory != null)) {
+            ChatMenuItem("会话记忆", "link-2", enabled = online && !busy) { menu = ""; openSheet("memory") }
+        }
         if (session.id.isNotEmpty() && moveTargets.isNotEmpty()) {
             ChatMenuItem("移到项目…", "folder", enabled = canMove) { menu = ""; openSheet("move") }
+        }
+    }
+    MemorySheet(repo, state, session = session.takeIf { sheet == "memory" && it.id.isNotEmpty() }) { sheet = "" }
+    QueueSheet(sheet == "queue", queue, terminal != null, mayInterrupt, !unavailable && !busy && history?.loading != true,
+        busy, error, { if (!busy) sheet = "" }, { resume() }) { operation, item, index ->
+        queueAction {
+            if (operation == "withdraw") {
+                val combined = withdrawnDraft(drafts[draftKey].orEmpty(), item)
+                repo.changeQueue(session.id, item, "queue.remove")
+                drafts[draftKey] = combined
+                sheet = ""
+            } else repo.changeQueue(session.id, item, operation, index)
         }
     }
     val takeoverId = remember(sheet) { terminal?.id }
@@ -476,7 +568,13 @@ import java.util.UUID
     PermissionSheet(sheet=="permissions"&&clientSession,session,readOnly,reason,busy,error,{sheet=""}){type,fields->
         scope.launch{if(clientSession&&active==null&&send(type,fields)){haptics.confirm();sheet=""}}
     }
-    SessionSettingsSheet(sheet=="settings"&&!guest,session,projection,readOnly,reason,busy,error,{sheet=""},{sheet="";search=true},stats=sessionStats){type,fields->scope.launch{if(send(type,fields)&&type=="session.compact"){haptics.confirm();sheet=""}}}
+    val compactable = !unavailable && history?.loading != true && history?.loadError == null && when {
+        terminal != null -> terminal.activity == "idle"
+        active != null -> canQueue
+        else -> sheet == "settings" && history?.events?.lastOrNull { it.payload.optString("type") == "native.context" }
+            ?.payload?.optBoolean("persisted") == true
+    }
+    SessionSettingsSheet(sheet=="settings"&&!guest,session,projection,readOnly,reason,busy,error,{sheet=""},{sheet="";search=true},stats=sessionStats,compactable=compactable){type,fields->scope.launch{if(send(type,fields)&&type=="session.compact"){haptics.confirm();sheet=""}}}
 }
 
 /** Permission picker shares the model picker's press feedback, chevron and accessible touch target. */
@@ -512,12 +610,16 @@ internal enum class SendMode{Send,Stop,Busy}
 }
 
 /** Send/stop control: the icon cross-scales between send, stop and busy; color and press feedback are continuous. */
-@Composable internal fun SendButton(mode:SendMode,enabled:Boolean,stopLabel:Boolean,onClick:()->Unit){
+@OptIn(ExperimentalFoundationApi::class)
+@Composable internal fun SendButton(mode:SendMode,enabled:Boolean,stopLabel:Boolean,onQueue:(()->Unit)?=null,onClick:()->Unit){
     val c=LocalDeskColors.current
     val interaction=remember{MutableInteractionSource()};val pressed by interaction.pressedState()
     val background by animateColorAsState(if(enabled)c.primary else c.muted,DeskMotion.state(),label="send background")
     val tint by animateColorAsState(if(enabled)c.onPrimary else c.mutedForeground,DeskMotion.state(),label="send tint")
-    Box(Modifier.size(32.dp).pressScale(pressed,enabled,DeskMotion.IconPressScale).background(background,CircleShape).clickable(enabled=enabled,interactionSource=interaction,indication=null,onClick=onClick).semantics{contentDescription=if(stopLabel)"停止运行"else "发送";role=Role.Button},contentAlignment=Alignment.Center){
+    Box(Modifier.size(32.dp).pressScale(pressed,enabled,DeskMotion.IconPressScale).background(background,CircleShape)
+        .combinedClickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick,
+            onLongClick = onQueue, onLongClickLabel = if (onQueue != null) "排队发送" else null)
+        .semantics{contentDescription=if(stopLabel)"停止运行"else "发送";role=Role.Button},contentAlignment=Alignment.Center){
         AnimatedContent(mode,transitionSpec={(fadeIn(DeskMotion.fadeIn())+scaleIn(DeskMotion.icon(),.5f))togetherWith(fadeOut(DeskMotion.fadeOut())+scaleOut(DeskMotion.icon(),.5f))using SizeTransform(clip=false)},contentAlignment=Alignment.Center,label="send icon"){m->
             when(m){SendMode.Busy->DeskSpinner("正在发送消息");SendMode.Stop->DeskIcon("square",size=16.dp,tint=tint);SendMode.Send->DeskIcon("arrow-up",tint=tint)}
         }

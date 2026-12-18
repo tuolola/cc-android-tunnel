@@ -81,7 +81,7 @@ private class ComposerEditText(context:Context):AppCompatEditText(context) {
         textSize=16f;includeFontPadding=true;gravity=Gravity.TOP or Gravity.START
         inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         imeOptions=EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION
-        filters=arrayOf(InputFilter.LengthFilter(16000));minHeight=0;minimumHeight=0
+        filters=arrayOf(InputFilter.LengthFilter(dev.ccdesk.nativeapp.core.MESSAGE_LIMIT));minHeight=0;minimumHeight=0
         setHorizontallyScrolling(false);isVerticalScrollBarEnabled=false
         setSelectAllOnFocus(false)
     }

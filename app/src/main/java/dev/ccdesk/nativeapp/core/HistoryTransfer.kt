@@ -26,20 +26,31 @@ internal class HistoryTransfer(
         val values = JSONArray(text.toString())
         check(values.length() > 0) { "历史分块缺少快照，请重新读取。" }
         val frames = (0 until values.length()).map { values.getJSONObject(it) }
-        val snapshot = frames.first()
-        check(snapshot.opt("type") == "session.snapshot" && snapshot.opt("requestId") == requestId &&
-            snapshot.optJSONObject("session")?.opt("id") == sessionId &&
-            snapshot.optString("mode") in (if (prepend) setOf("prepend") else setOf("replace", "append"))) { "历史快照与请求不匹配，请重新读取。" }
-        // Validate the entire page before any state is committed, including captured fragments.
-        Session.from(snapshot.getJSONObject("session"))
-        val events = snapshot.getJSONArray("events")
-        for (index in 0 until events.length()) {
-            check(DeskEvent.from(events.getJSONObject(index)).sessionId == sessionId) { "历史事件归属不匹配，请重新读取。" }
-        }
-        frames.drop(1).forEach {
-            check(!prepend && it.opt("type") == "session.fragment" && it.opt("sessionId") == sessionId &&
-                it.opt("runId") is String && it.optJSONObject("payload") != null) { "历史附带消息格式无效，请重新读取。" }
+        validateSnapshot(frames.first(), requestId, sessionId, prepend)
+        if (prepend) {
+            check(frames.size == 1) { "历史分页不应包含实时状态，请重新读取。" }
+        } else {
+            // A subscription captures the queue even when it is empty. Commit nothing until
+            // the full snapshot, its queue and any in-progress output have all been checked.
+            check(frames.size >= 2) { "历史分块缺少消息队列，请重新读取。" }
+            MessageQueue.from(frames[1], sessionId)
+            frames.drop(2).forEach {
+                check(it.opt("type") == "session.fragment" && it.opt("sessionId") == sessionId &&
+                    it.opt("runId") is String && it.optJSONObject("payload") != null) { "历史附带消息格式无效，请重新读取。" }
+            }
         }
         return frames
+    }
+}
+
+internal fun validateSnapshot(snapshot: JSONObject, requestId: String, sessionId: String, prepend: Boolean) {
+    val mode = snapshot.opt("mode")
+    check(snapshot.opt("type") == "session.snapshot" && snapshot.opt("requestId") == requestId &&
+        snapshot.optJSONObject("session")?.opt("id") == sessionId &&
+        (if (prepend) mode == "prepend" else mode == "replace" || mode == "append")) { "历史快照与请求不匹配，请重新读取。" }
+    Session.from(snapshot.getJSONObject("session"))
+    val events = snapshot.getJSONArray("events")
+    for (index in 0 until events.length()) {
+        check(DeskEvent.from(events.getJSONObject(index)).sessionId == sessionId) { "历史事件归属不匹配，请重新读取。" }
     }
 }

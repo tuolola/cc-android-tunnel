@@ -52,6 +52,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     var query by rememberSaveable(state.endpoint) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var memoryProject by remember(state.endpoint) { mutableStateOf<Project?>(null) }
     var projectMenu by remember(state.endpoint) { mutableStateOf<Project?>(null) }
     var background by remember(state.endpoint) { mutableStateOf<Pair<String, BackgroundService>?>(null) }
     var projectAction by remember { mutableStateOf("") }
@@ -76,6 +77,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     BackHandler(enabled = active) {
         if (!busy) when {
             background != null -> background = null
+            memoryProject != null -> memoryProject = null
             projectMenu != null -> projectMenu = null
             menu -> menu = false
             else -> onClose()
@@ -179,6 +181,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
             }
         }
     }
+    MemorySheet(repository, state, project = memoryProject) { memoryProject = null }
     val closeProjectMenu = { if (!busy) projectMenu = null }
     DeskSheetOverlay(projectMenu != null, closeProjectMenu, dismissible = !busy, scrimLabel = "关闭项目选项") {
         projectMenu?.let { project ->
@@ -201,6 +204,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                         } }
                     }
                     else -> {
+                        RemoteMenuRow("共享记忆", "link-2") { projectMenu = null; memoryProject = project }
                         RemoteMenuRow("重命名项目", "pencil") { projectAction = "rename" }
                         RemoteMenuRow("移除项目", "trash-2") { projectAction = "remove" }
                     }
@@ -343,6 +347,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
         if (session.id in pins) DeskIcon("pin", size = 17.dp, tint = c.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             DeskText(session.title, size = 16, maxLines = 2)
+            session.queued?.let { DeskText(it.label(), size = 13, color = c.primary) }
             val folder = session.projectPath.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
             if (folder.isNotBlank()) DeskText(folder, size = 13, color = c.mutedForeground, maxLines = 1)
         }

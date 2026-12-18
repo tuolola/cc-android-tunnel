@@ -87,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.ccdesk.nativeapp.R
+import dev.ccdesk.nativeapp.core.UsageFilter
+import dev.ccdesk.nativeapp.core.usagePage
 import dev.ccdesk.nativeapp.core.WorkbenchRepository
 import dev.ccdesk.nativeapp.core.WorkbenchState
 import dev.ccdesk.nativeapp.core.normalizeServiceAddress
@@ -120,7 +122,7 @@ private fun number(value: Number): String = NumberFormat.getNumberInstance(Local
 private fun money(value: Double): String = "$" + NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 4 }.format(value)
 
 @Stable
-private class ScreenAction(private val scope: CoroutineScope) {
+internal class ScreenAction(private val scope: CoroutineScope) {
     var busy by mutableStateOf(false)
     var error by mutableStateOf("")
     fun run(block: suspend () -> Unit) {
@@ -136,7 +138,7 @@ private class ScreenAction(private val scope: CoroutineScope) {
     }
 }
 
-@Composable private fun rememberAction(): ScreenAction {
+@Composable internal fun rememberAction(): ScreenAction {
     val scope = rememberCoroutineScope()
     return remember(scope) { ScreenAction(scope) }
 }
@@ -167,12 +169,13 @@ fun SecondaryScreen(route: String, repository: WorkbenchRepository, onNavigate: 
         backEnabled = backEnabled,
         onPresentChange = onPresentChange,
         backLabel = parent?.let { "返回${titleFor(it)}" } ?: "返回") { page ->
-        key(page, if (page == "access") state.endpoint else "") {
+        key(page, if (page in setOf("access", "usage", "service")) state.endpoint else "") {
             val pageDocument = licenseDocumentFor(page)
             if (pageDocument != null) LicenseDocumentContent(pageDocument)
             else when (page) {
                 "settings" -> SettingsContent(state, repository, navigate)
                 "connection" -> ConnectionContent(state, repository, navigate, onOpenChat)
+                "service" -> if (state.status == "online") ServiceSettings(state, repository) else ConnectionRequired(navigate)
                 "usage" -> UsageContent(state, repository, navigate)
                 "access" -> AccessContent(state, repository, navigate)
                 "notifications" -> NotificationContent(state, repository, onOpenChat)
@@ -184,9 +187,9 @@ fun SecondaryScreen(route: String, repository: WorkbenchRepository, onNavigate: 
 }
 
 private fun licenseDocumentFor(route: String) = licenseDocuments.firstOrNull { route == "licenses/${it.id}" }
-private fun titleFor(route: String) = licenseDocumentFor(route)?.title ?: when (route) { "settings" -> "设置"; "connection" -> "连接工作台"; "usage" -> "账号与用量"; "access" -> "访问管理"; "notifications" -> "通知"; "licenses" -> "开源许可与致谢"; else -> "帮助" }
+private fun titleFor(route: String) = licenseDocumentFor(route)?.title ?: when (route) { "settings" -> "设置"; "service" -> "工作台标识与版本"; "connection" -> "连接工作台"; "usage" -> "账号与用量"; "access" -> "访问管理"; "notifications" -> "通知"; "licenses" -> "开源许可与致谢"; else -> "帮助" }
 private fun tabIndex(route: String) = when {
-    route == "licenses" -> settingTabs.size
+    route == "licenses" || route == "service" -> settingTabs.size
     licenseDocumentFor(route) != null -> settingTabs.size + 1
     else -> settingTabs.indexOfFirst { it.first == route }
 }
@@ -253,7 +256,8 @@ internal fun SettingsPanel(route: String, title: String, onNavigate: (String) ->
     val entries = listOf(
         Triple("remote", "远程控制 · 电脑与会话", "电脑 客户端 远程 项目"),
         Triple("connection", "连接设置", "服务 地址 凭据 证书 工作台"),
-        Triple("usage", "账号与用量", "账号 配额 额度 模型"),
+        Triple("usage", "账号与用量", "账号 配额 额度 模型 电脑 订阅 API Key"),
+        Triple("service", "工作台标识与版本", "工作台 标记 名称 颜色 Claude Code 版本 终端"),
         Triple("access", "访问管理", "安全 登录 二次验证"),
         Triple("notifications", "通知中心", "通知 未读 提醒"),
         Triple("help", "使用帮助", "帮助 关于 更新"),
@@ -343,7 +347,7 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     })
 }
 
-@Composable private fun SSection(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun SSection(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalDeskColors.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title != null) Row(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -354,7 +358,7 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     }
 }
 
-@Composable private fun SRow(label: String, detail: String? = null, icon: String? = null, danger: Boolean = false, last: Boolean = false, accessibilityLabel: String? = null, onClick: (() -> Unit)? = null) {
+@Composable internal fun SRow(label: String, detail: String? = null, icon: String? = null, danger: Boolean = false, last: Boolean = false, accessibilityLabel: String? = null, onClick: (() -> Unit)? = null) {
     val c = LocalDeskColors.current
     val red = if (c.dark) Color(0xFFFF6467) else Color(0xFFE7000B)
     val interaction = remember { MutableInteractionSource() }
@@ -375,14 +379,14 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     if (!last) SDivider()
 }
 
-@Composable private fun SHint(text: String?, error: Boolean = false) {
+@Composable internal fun SHint(text: String?, error: Boolean = false) {
     if (text.isNullOrEmpty()) return
     val c = LocalDeskColors.current
     SNativeText(text, Modifier.then(if (error) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), size = 13, lineHeight = 20, selectable = true, live = error,
         color = if (error) if (c.dark) Color(0xFFFF6467) else Color(0xFFE7000B) else c.mutedForeground)
 }
 
-@Composable private fun SAction(label: String, busy: Boolean = false, enabled: Boolean = true, secondary: Boolean = false, onClick: () -> Unit) {
+@Composable internal fun SAction(label: String, busy: Boolean = false, enabled: Boolean = true, secondary: Boolean = false, onClick: () -> Unit) {
     val c = LocalDeskColors.current
     val disabled = !enabled || busy
     val interaction = remember { MutableInteractionSource() }
@@ -417,7 +421,7 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable internal fun SField(label: String, value: String, onChange: (String) -> Unit, placeholder: String = "", secure: Boolean = false, enabled: Boolean = true,
-    numeric: Boolean = false, maxLength: Int = Int.MAX_VALUE, imeAction: ImeAction = ImeAction.Default, keyboardType: KeyboardType = KeyboardType.Text, onSubmit: (() -> Unit)? = null) {
+    allowAutofill: Boolean = true, numeric: Boolean = false, maxLength: Int = Int.MAX_VALUE, imeAction: ImeAction = ImeAction.Default, keyboardType: KeyboardType = KeyboardType.Text, onSubmit: (() -> Unit)? = null) {
     val c = LocalDeskColors.current
     val cursorColor = nativeInputCursorColor()
     var focused by remember { mutableStateOf(false) }
@@ -426,8 +430,9 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     }
     val autofill = LocalAutofill.current
     val autofillTree = LocalAutofillTree.current
-    val autofillNode = remember(secure, numeric) {
+    val autofillNode = remember(secure, numeric, allowAutofill) {
         when {
+            !allowAutofill -> null
             secure -> AutofillNode(listOf(AutofillType.Password), onFill = { updateValue(it) })
             numeric -> AutofillNode(listOf(AutofillType.SmsOtpCode), onFill = { updateValue(it) })
             else -> null
@@ -465,14 +470,14 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     val c = LocalDeskColors.current
     var confirm by remember { mutableStateOf(false) }
     val action = rememberAction()
-    LaunchedEffect(state.status) { if (state.status == "online") runCatching { repo.command("account.status") } }
     SSection("工作台") {
     val identityInteraction = remember { MutableInteractionSource() }
     val identityPressed by identityInteraction.pressedState()
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).background(animatedHighlight(identityPressed, false, c.muted)).clickable(interactionSource = identityInteraction, indication = null) { onNavigate(if (state.authenticated) "usage" else "connection") }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.accent), contentAlignment = Alignment.Center) { DeskIcon("circle-user", size = 24.dp, tint = c.primary, strokeWidth = 1.7f) }
+        if (state.identity != null) IdentityBadge(state.identity)
+        else Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.accent), contentAlignment = Alignment.Center) { DeskIcon("circle-user", size = 24.dp, tint = c.primary, strokeWidth = 1.7f) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SNativeText(state.account.text("email").ifBlank { if (state.authenticated) "工作台账号" else "账户" }, size = 16, lineHeight = 23, weight = FontWeight.Normal, maxLines = 1)
+            SNativeText(state.identity?.name ?: state.account.text("email").ifBlank { if (state.authenticated) "工作台账号" else "账户" }, size = 16, lineHeight = 23, weight = FontWeight.Normal, maxLines = 1)
             if (state.endpoint.isNotEmpty()) SNativeText(runCatching { URI(state.endpoint).authority }.getOrDefault(state.endpoint), size = 13, lineHeight = 18, color = c.mutedForeground, maxLines = 1)
         }
         DeskIcon("chevron-right", size = 16.dp, tint = c.mutedForeground)
@@ -482,6 +487,7 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     }
     SSection("连接与管理") {
         SRow("连接设置", icon = "link-2", accessibilityLabel = "打开连接设置", onClick = { onNavigate("connection") })
+        SRow("工作台标识与版本", icon = "settings", onClick = { onNavigate("service") })
         SRow("账号与用量", icon = "chart-column", onClick = { onNavigate("usage") })
         SRow("访问管理", icon = "shield-check", last = true, onClick = { onNavigate("access") })
     }
@@ -612,7 +618,7 @@ private fun normalizedPin(raw: String): String {
     }
 }
 
-@Composable private fun SOption(label: String, selected: Boolean, onClick: () -> Unit) {
+@Composable internal fun SOption(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = LocalDeskColors.current
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
@@ -635,18 +641,26 @@ private fun normalizedPin(raw: String): String {
     var error by remember { mutableStateOf("") }
     var accountError by remember { mutableStateOf("") }
     var quotaError by remember { mutableStateOf("") }
-    var from by remember { mutableStateOf("") }
-    var to by remember { mutableStateOf("") }
+    var deviceId by remember { mutableStateOf("") }
     var generation by remember { mutableIntStateOf(0) }
-    fun filters(offset: Int) = fields("from" to from, "to" to to, "limit" to 25, "offset" to offset, "offsetMinutes" to (ZoneId.systemDefault().rules.getOffset(Instant.now()).totalSeconds / 60), "model" to model.takeIf { it.isNotEmpty() })
-    LaunchedEffect(state.endpoint, state.status, revision) {
-        if (state.status != "online") return@LaunchedEffect
-        accountError = ""; quotaError = ""
-        val account = try { repo.command("account.status") }
+    val now = remember(state.status, days, revision) { Instant.now() }
+    val filter = remember(now, model, deviceId) {
+        UsageFilter(now.minusSeconds(days * 86400L).toString(), now.toString(),
+            ZoneId.systemDefault().rules.getOffset(now).totalSeconds / 60, model, deviceId)
+    }
+    val subscription = state.status == "online" && state.accountReady && !state.usesApiKey
+    LaunchedEffect(state.status, revision) {
+        if (state.status != "online" || state.adapter != "claude-code") return@LaunchedEffect
+        accountError = ""
+        try { repo.command("account.status") }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { accountError = e.message.orEmpty(); return@LaunchedEffect }
-        if (!account.optBoolean("loggedIn") || (revision == 0 && repo.state.value.quota?.optJSONObject("rateLimits") != null)) return@LaunchedEffect
+        catch (e: Exception) { accountError = e.message.orEmpty() }
+    }
+    LaunchedEffect(subscription, revision) {
+        quotaError = ""
+        if (!subscription || (revision == 0 && state.quota?.optJSONObject("rateLimits") != null)) return@LaunchedEffect
         val snapshot = repo.state.value
+        if (snapshot.usesApiKey) return@LaunchedEffect
         val session = snapshot.sessions.firstOrNull { it.activeRun == null && it.device?.id == snapshot.serverDeviceId && it.device != null }
             ?: snapshot.sessions.firstOrNull { row -> row.activeRun == null && snapshot.devices.any { it.ready == true && it.id == row.device?.id } }
             ?: return@LaunchedEffect
@@ -654,31 +668,39 @@ private fun normalizedPin(raw: String): String {
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { quotaError = e.message.orEmpty() }
     }
-    DisposableEffect(repo, state.endpoint, state.status) {
-        if (state.status == "online") repo.setQuotaWatching(true)
-        onDispose { repo.setQuotaWatching(false) }
+    DisposableEffect(repo, state.endpoint, subscription) {
+        if (subscription) repo.setQuotaWatching(true)
+        onDispose { if (subscription) repo.setQuotaWatching(false) }
     }
-    LaunchedEffect(state.endpoint, state.status, days, model, revision) {
+    var summary by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(subscription, deviceId, revision) {
+        summary = null
+        if (subscription) {
+            try { summary = repo.command("usage.summary", filter.summaryFields()) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Per-period estimates are independent of the quota. */ }
+        }
+    }
+    LaunchedEffect(state.status, filter) {
         val ticket = ++generation
         page = null; error = ""
         if (state.status != "online") { busy = false; return@LaunchedEffect }
-        val now = Instant.now()
-        from = now.minusSeconds(days * 86400L).toString(); to = now.toString()
         busy = true
-        try { val result = repo.command("usage.query", filters(0)); if (ticket == generation) page = result }
+        try { val result = repo.usagePage(filter); if (ticket == generation) page = result }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { if (ticket == generation) error = e.message ?: "读取用量失败。" }
         finally { if (ticket == generation) busy = false }
     }
     if (state.status != "online") { ConnectionRequired(onNavigate); return }
-    SSection("模型账号") {
+    if (state.adapter == "claude-code") CredentialSection(state, repo)
+    if (state.adapter == "claude-code") SSection("订阅账号") {
         val account = state.account
         val hasNotice = account.words("notice").isNotEmpty() || accountError.isNotEmpty()
-        SRow(account.text("email").ifBlank { if (account?.optBoolean("loggedIn") == true) "已登录" else if (account != null) "工作台未登录模型账号" else "正在读取账号…" }, listOf(account.text("organization"), account.text("subscriptionType"), account.text("authMethod")).filter { it.isNotEmpty() }.joinToString(" · "), "circle-user", last = account.text("loginExpiresAt").isEmpty() && !hasNotice)
+        SRow(account.text("email").ifBlank { if (account?.optBoolean("loggedIn") == true) "已登录" else if (account != null) "订阅未登录" else "正在读取账号…" }, listOf(account.text("organization"), account.text("subscriptionType"), account.text("authMethod")).filter { it.isNotEmpty() }.joinToString(" · "), "circle-user", last = account.text("loginExpiresAt").isEmpty() && !hasNotice)
         if (account.text("loginExpiresAt").isNotEmpty()) SRow("登录有效至", dateTime(account.text("loginExpiresAt")), last = !hasNotice)
         if (account.words("notice").isNotEmpty() || accountError.isNotEmpty()) Column(Modifier.padding(vertical = 12.dp)) { SHint(account.words("notice")); SHint(accountError, true) }
     }
-    SSection("配额") {
+    if (subscription) SSection("订阅配额") {
         val names = mapOf("five_hour" to "5 小时配额", "seven_day" to "7 天配额", "seven_day_sonnet" to "Sonnet 周配额", "seven_day_opus" to "Opus 周配额")
         val rateLimits = state.quota?.optJSONObject("rateLimits")
         val windows = rateLimits.objects("windows")
@@ -687,11 +709,33 @@ private fun normalizedPin(raw: String): String {
             SRow(names[window.text("name")] ?: window.text("name"), "已用 " + (if (window.isNull("utilization")) "—" else number(window.optDouble("utilization")) + "%") + if (window.text("resetsAt").isNotEmpty()) " · ${dateTime(window.text("resetsAt"))} 重置" else "", "gauge", last = index == windows.lastIndex && readError.isBlank())
         }
         if (windows.isEmpty() || readError.isNotBlank()) SRow(readError.ifBlank { "暂无配额信息" }, last = true)
+        summary.objects("windows").forEach { entry ->
+            val name = names[entry.text("name")] ?: entry.text("name")
+            SHint("$name · ${if (deviceId.isEmpty()) "全部电脑" else "所选电脑"} · ${number(entry.optLong("requests"))} 次请求 · 估算 ${money(entry.optDouble("costUsd", 0.0))}")
+        }
     }
     SSection("用量明细") {
         Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1 to "24 小时", 7 to "7 天", 30 to "30 天").forEach { (d, label) -> SOption(label, days == d) { days = d; model = "" } }
+                listOf(1 to "24 小时", 7 to "7 天", 30 to "30 天").forEach { (d, label) -> SOption(label, days == d) { days = d; model = ""; deviceId = "" } }
+            }
+            val devices = page.objects("byDevice")
+            if (devices.isNotEmpty() || deviceId.isNotEmpty()) {
+                SHint("按电脑筛选 · 金额为 API 价格估算")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SOption("全部电脑", deviceId.isEmpty()) { deviceId = "" }
+                    devices.forEach { device ->
+                        val id = device.text("deviceId")
+                        val name = device.text("deviceName").ifBlank { if (id.isEmpty()) "未关联会话" else "未知电脑" }
+                        val suffix = if (id.isNotEmpty() && (device.text("deviceName").isBlank() || devices.count { it.text("deviceName") == name } > 1)) " · ${id.take(8)}" else ""
+                        val label = "$name$suffix · ${money(device.optDouble("costUsd", 0.0))}"
+                        if (id.isNotEmpty()) SOption(label, deviceId == id) { deviceId = id }
+                        else SHint(label)
+                    }
+                    if (deviceId.isNotEmpty() && devices.none { it.text("deviceId") == deviceId }) {
+                        SOption("所选电脑 · ${deviceId.take(8)}", true) {}
+                    }
+                }
             }
             if (model.isNotEmpty() || page.strings("models").isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SOption("全部模型", model.isEmpty()) { model = "" }
@@ -706,6 +750,9 @@ private fun normalizedPin(raw: String): String {
                     SNativeText("${number(totals.optLong("requests"))} 次请求", size = 14, lineHeight = 20, weight = FontWeight.Medium)
                     SHint("输入 ${number(totals.optLong("inputTokens"))} · 输出 ${number(totals.optLong("outputTokens"))} Token")
                     SHint("缓存读取 ${number(totals.optLong("cacheReadTokens"))} · 写入 ${number(totals.optLong("cacheCreationTokens"))} Token")
+                    page.objects("byModel").forEach { entry ->
+                        SHint("${entry.text("model")} · ${number(entry.optLong("requests"))} 次 · ${money(entry.optDouble("costUsd", 0.0))}")
+                    }
                 }
             }
         }
@@ -723,7 +770,7 @@ private fun normalizedPin(raw: String): String {
                     val previous = page.objects("rows")
                     scope.launch {
                         try {
-                            val result = repo.command("usage.query", filters(previous.size))
+                            val result = repo.usagePage(filter, previous.size)
                             if (ticket == generation) page = JSONObject(result.toString()).put("rows", JSONArray(previous + result.objects("rows")))
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { if (ticket == generation) error = e.message ?: "读取用量失败。" }
@@ -773,10 +820,13 @@ private fun normalizedPin(raw: String): String {
 private val helpTopics = mapOf(
     "连接工作台" to listOf(
         "如何使用服务地址直连？" to "在连接设置填写管理员提供的 WSS 地址和服务凭据。使用自签证书时，还要填写从管理员处取得的 SHA-256 证书指纹。",
-        "连接失败或凭据失效怎么办？" to "核对服务地址、端口和 /ws 路径。凭据变更后，在连接设置填写新凭据并重新连接。当前源码构建使用协议 33，适配上游 v0.3.27。",
+        "连接失败或凭据失效怎么办？" to "核对服务地址、端口和 /ws 路径。凭据变更后，在连接设置填写新凭据并重新连接。当前源码构建使用协议 36，适配上游 v0.3.30。",
         "自签证书的指纹在哪里填写？" to "在连接设置填写服务入口的叶证书指纹。反向代理场景填写代理对外提供的证书指纹。证书更换后，从管理员处取得新指纹。点击「忘记此地址」会清除该主机和端口的指纹。",
     ),
     "项目与会话" to listOf(
+        "怎样排队发送？" to "回复生成时，输入下一条消息，点「排队发送」或长按发送键。点队列计数后可以调整顺序、立即发送、删除或撤回到草稿。停止或失败后可手动继续。最多排 20 条，总长 40000 个字符。",
+        "如何共享项目记忆？" to "在「远程控制」打开项目菜单，选择「共享记忆」。可合并到另一台电脑的项目，也能解除共享并保留副本。只想改变当前会话时，在会话菜单选「会话记忆」。下次运行生效。",
+        "怎样查找思考或工具内容？" to "在会话菜单点「在聊天中查找」，点齿轮选择范围。默认查找你的消息和 Claude 回复，可加入思考、工具输入或输出，也可以使用全字和 RE2 正则匹配。",
         "如何打开或新建会话？" to "在侧栏的「远程控制」选择电脑和项目。在线电脑的项目旁可点加号新建会话。侧栏的「新建会话」会在发送第一条消息后创建服务端会话。",
         "如何继续电脑终端中的会话？" to "在聊天框输入消息可以发送到已打开的 ccdt 终端。终端等待确认时，请在电脑处理，或在会话菜单选择「关闭终端，在手机继续」。",
         "如何查看电脑的后台服务？" to "在「远程控制」展开在线电脑，点选后台服务可读取最近 200 行日志或停止服务。",
@@ -789,7 +839,9 @@ private val helpTopics = mapOf(
     ),
     "账号与访问" to listOf(
         "如何管理浏览器访问？" to "在「设置 → 访问管理」查看浏览器登录、撤销登录或配置二次验证。域名、证书和访问开关由桌面端管理。",
-        "在哪里查看模型用量？" to "在「设置 → 账号与用量」查看订阅额度和请求记录。在「会话设置」查看单个会话的 Token 用量和估算费用。",
+        "在哪里查看模型用量？" to "在「设置 → 账号与用量」按电脑、模型和时间筛选请求记录。估算金额按 API 价格计算。单个会话的统计在会话菜单的「上下文与用量」里。",
+        "怎样切换到 API Key？" to "在「设置 → 账号与用量」添加 Anthropic 官方 API Key，由工作台保存。新启动的聊天和终端使用当前凭据。按量计费模式不显示订阅配额。",
+        "如何区分工作台？" to "在「设置 → 工作台标识与版本」编辑名称、颜色和标记。连接此工作台的其他设备也会看到更改。",
     ),
 )
 

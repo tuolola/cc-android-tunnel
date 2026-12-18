@@ -20,7 +20,7 @@ class AppUpdateLiveTest {
         assertTrue("The public repository must expose a usable APK", releases.isNotEmpty())
         val newest = releases.maxBy { AppVersion.parse(it.version)!! }
         assertTrue(newest.apkUrl.startsWith("https://github.com/tuolola/cc-android-tunnel/releases/download/"))
-        assertTrue(newest.apkUrl.endsWith("/CCtunnel.apk"))
+        assertTrue(newest.apkUrl.endsWith("/CCtunnel-${newest.version}.apk"))
         assertTrue(newest.releaseUrl.startsWith("https://github.com/tuolola/cc-android-tunnel/releases/tag/"))
         assertNotNull(AppVersion.parse(newest.version))
         println("Public update feed verified: ${newest.tagName}; APK checksum metadata present: ${newest.sha256 != null}")

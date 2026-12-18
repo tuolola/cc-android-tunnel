@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Protocol 33 wire integration: real OkHttp/TLS, isolated preferences, no external service. */
+/** Protocol 36 wire integration: real OkHttp/TLS, isolated preferences, no external service. */
 @RunWith(AndroidJUnit4::class)
 class WorkbenchTlsHistoryTest {
     private class IsolatedContext(base: Context) : ContextWrapper(base) {
@@ -51,7 +51,7 @@ class WorkbenchTlsHistoryTest {
     }
 
     private class Peer(private val pauseFirstSubscription: Boolean = false) : Closeable {
-        private val certificate = HeldCertificate.Builder().commonName("Protocol 33 fixture")
+        private val certificate = HeldCertificate.Builder().commonName("Protocol 36 fixture")
             .addSubjectAlternativeName("127.0.0.1").build()
         private val server = MockWebServer()
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(certificate.certificate.encoded)
@@ -89,10 +89,10 @@ class WorkbenchTlsHistoryTest {
                     observed.update { it + Observed(connection, frame) }
                     when (frame.optString("type")) {
                         "auth" -> {
-                            if (frame.optInt("protocolVersion") != 33 || frame.optString("token") != token || frame.optBoolean("tunnel", true)) {
+                            if (frame.optInt("protocolVersion") != 36 || frame.optString("token") != token || frame.optBoolean("tunnel", true)) {
                                 webSocket.close(4001, "Fixture authentication rejected"); return
                             }
-                            send(webSocket, json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),
+                            send(webSocket, json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),
                                 "sessions" to JSONArray().put(session("one")).put(session("two"))))
                             send(webSocket, json("type" to "devices", "devices" to JSONArray().put(json("id" to "fixture-server", "server" to true, "ready" to true))))
                         }
@@ -131,7 +131,7 @@ class WorkbenchTlsHistoryTest {
                 "mode" to if (older) "prepend" else if (after > 0) "append" else "replace", "events" to events,
                 "hasEarlier" to (!older && id == "one" && after == 0L),
                 "firstSequence" to events.getJSONObject(0).getLong("sequence"), "lastSequence" to events.getJSONObject(events.length() - 1).getLong("sequence"))
-            val body = JSONArray().put(snapshot).toString()
+            val body = JSONArray().put(snapshot).apply { if (!older) put(json("type" to "session.queue", "sessionId" to request.getString("sessionId"), "queue" to json("paused" to false, "items" to JSONArray()))) }.toString()
             val emoji = body.indexOf("🙂")
             // Deliberately split a UTF-16 surrogate pair, as JS slice may do at a
             // 32 Ki-code-unit boundary. JSON escapes preserve each half on the wire.

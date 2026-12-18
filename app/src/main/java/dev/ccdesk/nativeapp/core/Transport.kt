@@ -55,7 +55,7 @@ internal class AndroidWorkbenchTransport(context: Context) : WorkbenchTransport 
     private val clients = mutableMapOf<ClientKey,OkHttpClient>()
     private val sockets = mutableMapOf<WebSocket,String>()
     private data class Retired(val sockets: List<WebSocket>, val clients: List<OkHttpClient>)
-    private fun url(endpoint: String) = parseUrl(normalizeServiceAddress(endpoint),true)
+    private fun url(endpoint: String) = parseServiceUrl(normalizeServiceAddress(endpoint))
     private suspend fun <T> withOrigin(endpoint: String, action: suspend (HttpUrl) -> T): T = withContext(Dispatchers.IO) {
         val target = url(endpoint)
         val gate = synchronized(this@AndroidWorkbenchTransport) { originGates.getOrPut(target.origin()) { Mutex() } }

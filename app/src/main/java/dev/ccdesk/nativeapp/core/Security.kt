@@ -17,9 +17,9 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
-internal fun parseUrl(input: String, websocket: Boolean): HttpUrl {
-    val scheme = if (websocket) "wss://" else "https://"
-    require(input.startsWith(scheme, true) && input.none { it in "?#\\" }) { "请输入完整的 HTTPS/WSS 工作台地址。" }
+internal fun parseServiceUrl(input: String): HttpUrl {
+    val scheme = "wss://"
+    require(input.startsWith(scheme, true) && input.none { it in "?#\\" }) { "请输入完整的 WSS 工作台地址。" }
     val authority = input.substring(scheme.length).substringBefore('/')
     require('@' !in authority) { "地址不可包含用户名或密码。" }
     val url = ("https://" + input.substring(scheme.length)).toHttpUrl()
@@ -28,7 +28,7 @@ internal fun parseUrl(input: String, websocket: Boolean): HttpUrl {
 }
 internal fun HttpUrl.origin(): String = newBuilder().encodedPath("/").build().toString().removeSuffix("/")
 fun normalizeServiceAddress(raw: String): String = try {
-    val url = parseUrl(raw.trim(),true)
+    val url = parseServiceUrl(raw.trim())
     require(url.encodedPath == "/ws")
     url.toString().replaceFirst("https:","wss:")
 } catch (_: IllegalArgumentException) { throw IllegalArgumentException("请输入完整的服务地址，例如 wss://example.com:8787/ws。") }

@@ -107,7 +107,7 @@ private val deliveryLabels=mapOf("queued" to "已排队","submitted" to "已提�
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                         Box(Modifier.widthIn(max=limit).background(c.userBubble,shape)
                             .border(1.dp,c.primary.copy(alpha=.12f),shape).padding(horizontal=16.dp,vertical=12.dp)){
-                            SelectionContainer{DeskText(row.content,size=16,lineHeight=25)}
+                            if (current) NativeSpanText(row.content, size = 16, lineHeight = 25) else SelectionContainer{DeskText(row.content,size=16,lineHeight=25)}
                         }
                     }
                 }
@@ -121,7 +121,10 @@ private val deliveryLabels=mapOf("queued" to "已排队","submitted" to "已提�
             "tool"->row.tool?.let{ToolCard(it,row.runId,active,disabled,current,planMode,send)}
             "thinking"->{var open by remember(row.id){mutableStateOf(false)};val shown=open||current;Column(Modifier.padding(bottom=12.dp)){
                 DisclosureHeader(shown,"思考过程",{open=!open}){DeskText("思考过程",size=14,color=c.mutedForeground,weight=FontWeight.Medium);DeskChevron(shown,size=14.dp)}
-                DeskExpandable(shown){SelectionContainer{DeskText(row.content,Modifier.padding(top=8.dp),size=14,color=c.mutedForeground,lineHeight=24)}}
+                DeskExpandable(shown) {
+                    if (current) NativeSpanText(row.content, Modifier.padding(top = 8.dp), size = 14, color = c.mutedForeground, lineHeight = 24)
+                    else SelectionContainer{DeskText(row.content,Modifier.padding(top=8.dp),size=14,color=c.mutedForeground,lineHeight=24)}
+                }
             }}
             else->SelectionContainer{DeskText(row.content,Modifier.padding(bottom=12.dp),if(row.kind=="error")14 else 12,if(row.kind=="error")if(c.dark)Color(0xffff6467)else Color(0xffe7000b)else c.mutedForeground,lineHeight=20)}
         }

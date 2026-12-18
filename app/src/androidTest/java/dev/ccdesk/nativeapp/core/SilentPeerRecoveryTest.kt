@@ -222,9 +222,9 @@ class SilentPeerRecoveryTest {
                         requests.add(ObservedRequest(connection,frame))
                         when (frame.optString("type")) {
                             "auth" -> {
-                                require(frame.optInt("protocolVersion") == 33 && frame.optString("token") == token)
+                                require(frame.optInt("protocolVersion") == 36 && frame.optString("token") == token)
                                 if (connection == 1) firstAuthenticatedAt.set(SystemClock.elapsedRealtime())
-                                text(output,json("type" to "ready","protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),"sessions" to JSONArray().put(session())))
+                                text(output,json("type" to "ready","protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),"sessions" to JSONArray().put(session())))
                             }
                             "session.subscribe" -> {
                                 val after = frame.optLong("afterSequence")
@@ -235,6 +235,7 @@ class SilentPeerRecoveryTest {
                                     "session" to session(),"mode" to if(after == 0L)"replace" else "append",
                                     "hasEarlier" to false,"events" to JSONArray().put(event))
                                 writeFrame(output,1,snapshot.toString().toByteArray(Charsets.UTF_8),if(slowHistory)35_000 else 0)
+                                text(output,json("type" to "session.queue", "sessionId" to frame.getString("sessionId"), "queue" to json("paused" to false, "items" to JSONArray())))
                                 text(output,json("type" to "response","requestId" to frame.getString("requestId"),"ok" to true))
                             }
                         }

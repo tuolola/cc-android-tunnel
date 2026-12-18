@@ -75,7 +75,7 @@ class LiveWorkbenchAcceptanceTest {
 
             repository.loadModelCatalog(id)
             val session = repository.state.value.sessions.first { it.id == id }
-            val available = repository.state.value.modelCatalogs[session.device?.id ?: id]
+            val available = repository.state.value.modelCatalogs[requireNotNull(session.device).id]
             val choice = available?.models?.firstOrNull { it.value != "default" }
             requireNotNull(choice) { "Service did not return a selectable model" }
             val effort = choice.supportedEffortLevels.firstOrNull()

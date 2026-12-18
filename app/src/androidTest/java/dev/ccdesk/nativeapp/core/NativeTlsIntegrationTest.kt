@@ -106,9 +106,9 @@ class NativeTlsIntegrationTest {
                     frames.update { it + ObservedFrame(connection,frame) }
                     when (frame.optString("type")) {
                         "auth" -> {
-                            val valid = frame.optInt("protocolVersion") == 33 && frame.optString("token") == serviceToken && !frame.optBoolean("tunnel",true)
+                            val valid = frame.optInt("protocolVersion") == 36 && frame.optString("token") == serviceToken && !frame.optBoolean("tunnel",true)
                             if (!valid) { webSocket.close(4001,"Invalid fixture authentication"); return }
-                            val ready = json("type" to "ready","protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),"sessions" to JSONArray().put(session()))
+                            val ready = json("type" to "ready","protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),"sessions" to JSONArray().put(session()))
                             webSocket.send(ready.toString())
                             webSocket.send(json("type" to "devices","devices" to JSONArray().put(json("id" to "fixture-server","name" to "Fixture server","server" to true,"ready" to true))).toString())
                         }
@@ -116,6 +116,7 @@ class NativeTlsIntegrationTest {
                             val after = frame.optLong("afterSequence")
                             val events = JSONArray(history.filter { it.getLong("sequence") > after })
                             webSocket.send(json("type" to "session.snapshot","requestId" to frame.getString("requestId"),"session" to session(),"mode" to if (after == 0L) "replace" else "append","hasEarlier" to false,"events" to events).toString())
+                            webSocket.send(json("type" to "session.queue", "sessionId" to frame.getString("sessionId"), "queue" to json("paused" to false, "items" to JSONArray())).toString())
                             acknowledge(webSocket,frame)
                         }
                         "session.status" -> {
@@ -207,7 +208,7 @@ class NativeTlsIntegrationTest {
             awaitState(repo) { it.status == "online" }
             stage = "initial authentication and device identity"
             val auth = fixture.frame("auth",1)
-            assertEquals(33,auth.getInt("protocolVersion")); assertEquals(fixture.serviceToken,auth.getString("token")); assertFalse(auth.getBoolean("tunnel"))
+            assertEquals(36,auth.getInt("protocolVersion")); assertEquals(fixture.serviceToken,auth.getString("token")); assertFalse(auth.getBoolean("tunnel"))
             assertEquals("CC Android Tunnel",auth.getString("deviceName"))
             val identity = fixture.frame("device",1).getString("id")
             assertTrue(identity.isNotBlank())

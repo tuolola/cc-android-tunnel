@@ -35,8 +35,8 @@ class AppUpdatesTest {
         "tag_name" to tag, "name" to "Release $tag", "draft" to false, "prerelease" to prerelease,
         "html_url" to "https://github.com/tuolola/cc-android-tunnel/releases/tag/$tag",
         "body" to "Public release notes",
-        "assets" to JSONArray().put(json("name" to "CCtunnel.apk", "state" to "uploaded", "size" to 1234,
-            "browser_download_url" to "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk"))
+        "assets" to JSONArray().put(json("name" to "CCtunnel-${tag.removePrefix("v").removePrefix("V")}.apk", "state" to "uploaded", "size" to 1234,
+            "browser_download_url" to "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-${tag.removePrefix("v").removePrefix("V")}.apk"))
     )
 
     private fun asset(release: JSONObject) = release.getJSONArray("assets").getJSONObject(0)
@@ -89,19 +89,29 @@ class AppUpdatesTest {
         assertEquals(20_000, result.body.length); assertEquals("ab".repeat(32), result.sha256)
     }
 
+    @Test fun onlyTheAssetForThisVersionAndSigningLineIsOffered() {
+        val release = release("v1.0.9")
+        assertEquals("1.0.9", parseAppReleases(JSONArray().put(release)).single().version)
+        for (wrong in listOf("CCtunnel.apk", "CCtunnel-1.0.8.apk", "CCtunnel-1.0.9-preview.apk")) {
+            asset(release).put("name", wrong).put("browser_download_url",
+                "https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/$wrong")
+            assertTrue(parseAppReleases(JSONArray().put(release)).isEmpty())
+        }
+    }
+
     @Test fun releaseAndApkUrlsCannotEscapeTheExactRepositoryTagAndHttpsOrigin() {
         val tag = "v2.0.0"
         val unsafe = listOf(
-            "http://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk",
-            "https://github.com.evil.invalid/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk",
-            "https://user@github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk",
-            "https://github.com:444/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk",
-            "https://github.com/other/cc-android-tunnel/releases/download/$tag/CCtunnel.apk",
-            "https://github.com/tuolola/other/releases/download/$tag/CCtunnel.apk",
-            "https://github.com/tuolola/cc-android-tunnel/releases/download/v9.0.0/CCtunnel.apk",
+            "http://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk",
+            "https://github.com.evil.invalid/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk",
+            "https://user@github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk",
+            "https://github.com:444/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk",
+            "https://github.com/other/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk",
+            "https://github.com/tuolola/other/releases/download/$tag/CCtunnel-2.0.0.apk",
+            "https://github.com/tuolola/cc-android-tunnel/releases/download/v9.0.0/CCtunnel-2.0.0.apk",
             "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/other.apk",
-            "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk?redirect=evil",
-            "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel.apk#fragment"
+            "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk?redirect=evil",
+            "https://github.com/tuolola/cc-android-tunnel/releases/download/$tag/CCtunnel-2.0.0.apk#fragment"
         )
         for (url in unsafe) {
             val item = release(tag).also { asset(it).put("browser_download_url", url) }

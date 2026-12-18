@@ -90,7 +90,8 @@ internal data class AppVersion(private val numbers: List<BigInteger>, val prerel
 
 private const val owner = "tuolola"
 private const val repositoryName = "cc-android-tunnel"
-private const val apkName = "CCtunnel.apk"
+// The former unversioned asset was distributed with a different signing certificate.
+private fun apkName(tag: String) = "CCtunnel-${tag.removePrefix("v").removePrefix("V")}.apk"
 internal const val APP_UPDATE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
 internal const val APP_UPDATE_FAILURE_INTERVAL_MS = 60L * 60 * 1000
 private const val maxNotesLength = 20_000
@@ -102,7 +103,7 @@ private fun safeReleaseUrl(value: String, tag: String, apk: Boolean): String? {
     val url = value.toHttpUrlOrNull() ?: return null
     if (url.scheme != "https" || url.host != "github.com" || url.port != 443 ||
         url.encodedUsername.isNotEmpty() || url.encodedPassword.isNotEmpty() || url.query != null || url.fragment != null) return null
-    val path = listOf(owner, repositoryName, "releases") + if (apk) listOf("download", tag, apkName) else listOf("tag", tag)
+    val path = listOf(owner, repositoryName, "releases") + if (apk) listOf("download", tag, apkName(tag)) else listOf("tag", tag)
     return url.toString().takeIf { url.pathSegments == path }
 }
 
@@ -127,7 +128,7 @@ internal fun parseAppReleases(array: JSONArray): List<AppRelease> = (0 until arr
     (0 until assets.length()).firstNotNullOfOrNull { assetIndex ->
         val asset = assets.optJSONObject(assetIndex) ?: return@firstNotNullOfOrNull null
         val size = asset.opt("size") as? Number ?: return@firstNotNullOfOrNull null
-        if (asset.optString("name") != apkName || asset.optString("state") != "uploaded" || size.toLong() <= 0 ||
+        if (asset.optString("name") != apkName(tag) || asset.optString("state") != "uploaded" || size.toLong() <= 0 ||
             size.toDouble() != size.toLong().toDouble()) return@firstNotNullOfOrNull null
         val digest = Regex("^sha256:([0-9a-fA-F]{64})$").matchEntire(asset.optString("digest"))?.groupValues?.get(1)
         validRelease(AppRelease(tag.removePrefix("v").removePrefix("V"), tag,

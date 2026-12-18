@@ -20,8 +20,12 @@ class HistoryTransferTest {
         val invalid = listOf(
             JSONArray().put(snapshot().put("session", json("id" to "other"))),
             JSONArray().put(snapshot().put("events", JSONArray().put(json("sessionId" to "other")))),
-            JSONArray().put(snapshot()).put(json("type" to "session.deleted", "sessionId" to "session")),
-            JSONArray().put(snapshot()).put(json("type" to "session.fragment", "sessionId" to "other", "runId" to "r", "payload" to JSONObject())),
+            JSONArray().put(snapshot()),
+            JSONArray().put(snapshot()).put(queueFrame("other")),
+            JSONArray().put(snapshot()).put(queueFrame("session")).put(queueFrame("session")),
+            JSONArray().put(snapshot()).put(queueFrame("session", items = JSONArray().put(JSONObject.NULL))),
+            JSONArray().put(snapshot()).put(queueFrame("session")).put(json("type" to "session.deleted", "sessionId" to "session")),
+            JSONArray().put(snapshot()).put(queueFrame("session")).put(json("type" to "session.fragment", "sessionId" to "other", "runId" to "r", "payload" to JSONObject())),
         )
         invalid.forEach { page ->
             assertTrue(runCatching { HistoryTransfer("request", "session", false).append(part(page.toString(), true)) }.isFailure)
@@ -31,11 +35,11 @@ class HistoryTransferTest {
     @Test fun aLargeSingleTurnAboveTheServerSoftPageBudgetRemainsValid() {
         val text = "中文🙂".repeat(140_000)
         val page = JSONArray().put(snapshot().put("events", JSONArray().put(json("sessionId" to "session", "runId" to "run", "sequence" to 1,
-            "payload" to json("type" to "text.delta", "text" to text))))).toString()
+            "payload" to json("type" to "text.delta", "text" to text))))).put(queueFrame("session")).toString()
         val reader = HistoryTransfer("request", "session", false)
         var result: List<JSONObject>? = null
         val chunks = page.chunked(32768)
         chunks.forEachIndexed { index, chunk -> result = reader.append(part(chunk,index == chunks.lastIndex)) }
-        assertEquals(text, result!!.single().getJSONArray("events").getJSONObject(0).getJSONObject("payload").getString("text"))
+        assertEquals(text, result!!.first().getJSONArray("events").getJSONObject(0).getJSONObject("payload").getString("text"))
     }
 }

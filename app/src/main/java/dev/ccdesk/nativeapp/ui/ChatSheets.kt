@@ -294,15 +294,16 @@ private val modelPages=mapOf("models" to 0,"more" to 1,"custom" to 2)
 }
 
 /** Session status, conversation search, context usage and background-task controls. */
-@Composable fun SessionSettingsSheet(visible:Boolean,session:Session,info:TranscriptProjection,readOnly:Boolean,reason:String,busy:Boolean,error:String,close:()->Unit,find:()->Unit,stats:JSONObject?=null,send:(String,JSONObject)->Unit){
+@Composable fun SessionSettingsSheet(visible:Boolean,session:Session,info:TranscriptProjection,readOnly:Boolean,reason:String,busy:Boolean,error:String,close:()->Unit,find:()->Unit,stats:JSONObject?=null,compactable:Boolean=false,send:(String,JSONObject)->Unit){
     val c=LocalDeskColors.current
     var pending by remember{mutableStateOf("")}
     LaunchedEffect(visible){if(visible)pending=""}
     val blocked=readOnly||busy;val draft=session.id.isEmpty();val running=session.activeRun!=null
     fun fire(type:String,fields:JSONObject){pending=type;send(type,fields)}
     val notice=when{
+        compactable && session.activeRun?.surface == "terminal" -> "将向空闲终端发送 /compact。"
         readOnly->"${reason.ifEmpty{"会话为只读"}}，现在只能查看会话信息和查找对话。"
-        running->"正在生成回复。回复结束后可压缩上下文。"
+        running->"压缩任务将加入队列，等待当前回复结束。"
         draft->"尚未创建会话。创建会话后可查看状态与上下文统计。"
         else->""
     }
@@ -331,7 +332,7 @@ private val modelPages=mapOf("models" to 0,"more" to 1,"custom" to 2)
                         .filterNot { (key, _) -> it.isNull(key) }.joinToString(" · ") { (key, label) -> "$label ${"%,d".format(it.optLong(key))}" }
                     if (cache.isNotEmpty()) SNativeText("缓存写入 · $cache", size = 14, lineHeight = 20, color = c.mutedForeground)
                 }
-                DeskAction("压缩上下文",!blocked&&!draft&&!running,modifier=Modifier.fillMaxWidth(),loading=busy&&pending=="session.compact"){fire("session.compact",JSONObject())}
+                DeskAction(if (running && session.activeRun?.surface != "terminal") "排队压缩上下文" else "压缩上下文",compactable && !busy && !draft,modifier=Modifier.fillMaxWidth(),loading=busy&&pending=="session.compact"){fire("session.compact",JSONObject())}
             }
             DeskExpandable(info.tasks.isNotEmpty()){
                 SettingsGroup("后台任务（${info.tasks.size}）",card=false){

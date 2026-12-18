@@ -14,6 +14,10 @@ import android.text.SpannableStringBuilder
 import android.text.style.LineHeightSpan
 import android.widget.TextView
 import android.widget.ImageView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -190,12 +194,32 @@ private object NativeMarkdownImages {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun NativeSpanText(text:CharSequence,modifier:Modifier=Modifier,size:Int=16,lineHeight:Int?=22,weight:Int=400,monospace:Boolean=false,color:Color=LocalDeskColors.current.foreground,renderer:Markwon?=null,selectable:Boolean=true,maxLines:Int=Int.MAX_VALUE,exposeText:Boolean=true){
     val density=LocalDensity.current
     val height=lineHeight?.let{with(density){ceil(it.sp.toPx()).toInt()}}
     val native=remember{arrayOfNulls<TextView>(1)}
-    val content=remember(text,height){SpannableStringBuilder(text).apply{if(isNotEmpty()&&height!=null)setSpan(MarkdownLineHeight(height),0,length,Spannable.SPAN_INCLUSIVE_INCLUSIVE)}}
-    AndroidView(modifier=modifier.then(if(!selectable&&exposeText)Modifier.semantics{this.text=AnnotatedString(text.toString())}else Modifier).layout{measurable,constraints->
+    val hit = LocalSearchHit.current?.takeIf { it.text.contentEquals(text) }
+    val highlight = LocalDeskColors.current.primary.copy(alpha = .36f).toArgb()
+    val content = remember(text, height, hit, highlight) {
+        SpannableStringBuilder(text).apply {
+            if (isNotEmpty() && height != null) setSpan(MarkdownLineHeight(height), 0, length, Spannable.SPAN_INCLUSIVE_INCLUSIVE)
+            if (hit != null) setSpan(android.text.style.BackgroundColorSpan(highlight), hit.start, hit.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+    val reveal = remember { BringIntoViewRequester() }
+    LaunchedEffect(hit) {
+        if (hit == null) return@LaunchedEffect
+        withFrameNanos {}
+        val layout = native[0]?.layout ?: return@LaunchedEffect
+        if (hit.start >= layout.text.length) return@LaunchedEffect
+        val line = layout.getLineForOffset(hit.start)
+        val x = layout.getPrimaryHorizontal(hit.start)
+        val margin = with(density) { 20.dp.toPx() }
+        reveal.bringIntoView(Rect((x - margin).coerceAtLeast(0f), layout.getLineTop(line).toFloat(),
+            minOf(x + margin * 6, layout.width.toFloat()), layout.getLineBottom(line).toFloat()))
+    }
+    AndroidView(modifier=modifier.bringIntoViewRequester(reveal).then(if(!selectable&&exposeText)Modifier.semantics{this.text=AnnotatedString(text.toString())}else Modifier).layout{measurable,constraints->
         val child=measurable.measure(constraints)
         val view=native[0];val first=view?.baseline?:-1;val last=if(view?.layout!=null&&view.lineCount>0)first+view.layout.getLineBaseline(view.lineCount-1)-view.layout.getLineBaseline(0)else first
         layout(child.width,child.height,if(first>=0)mapOf(FirstBaseline to first,LastBaseline to last)else emptyMap()){child.placeRelative(0,0)}

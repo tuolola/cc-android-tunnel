@@ -25,18 +25,22 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
-const val PROTOCOL_VERSION = 33
+const val PROTOCOL_VERSION = 36
 private val historyCommands = setOf("session.subscribe", "session.history")
 private val allowed = setOf("server.session.create","session.subscribe","session.history","session.status","session.stats",
     "session.rename","session.delete","session.configure","session.compact","message.send","run.cancel","run.continue",
     "run.task.stop","run.task.background","approval.reply","usage.summary","usage.query","quota.watch","account.status",
     "compaction.get","web.settings.get","web.settings.update","web.sessions.revoke","web.totp.setup","web.totp.enable","web.totp.disable",
     "session.create","session.move","project.rename","project.remove","presence","terminal.close","terminal.send",
-    "approval.hold","session.mute","bg.log","bg.stop")
+    "approval.hold","session.mute","bg.log","bg.stop",
+    "queue.add","queue.remove","queue.move","queue.send","queue.resume",
+    "project.memory.link","project.memory.unlink","session.memory","identity.update",
+    "account.use","account.apiKey","account.apiKey.remove",
+    "claude.versions.get","claude.versions.use","claude.versions.install","claude.versions.remove")
 private val serviceVersion = Regex("""\d+\.\d+\.\d+""")
 private fun validReady(frame: JSONObject): Boolean {
     val version = frame.opt("protocolVersion")
-    return version is Number && version.toDouble() == PROTOCOL_VERSION.toDouble() &&
+    return version == PROTOCOL_VERSION &&
         (frame.opt("connectionId") as? String)?.isNotBlank() == true &&
         frame.opt("adapter") in setOf("simulation", "claude-code") &&
         (frame.opt("version") as? String)?.matches(serviceVersion) == true &&
@@ -84,7 +88,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     }
     private data class Pending(
         val result: CompletableDeferred<JSONObject>, val type: String, val sessionId: String?,
-        var frame: JSONObject? = null, var timeout: Job? = null, var transfer: HistoryTransfer? = null,
+        var frame: JSONObject? = null, var directSnapshot: JSONObject? = null, var timeout: Job? = null, var transfer: HistoryTransfer? = null,
         val following: MutableList<JSONObject> = mutableListOf(), var followingChars: Long = 0,
     )
     private val pending = mutableMapOf<String,Pending>()
@@ -99,7 +103,6 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     private val catalogAttempts = mutableSetOf<String>()
     private var writes: Job? = null
     private var preferenceLoaded = false
-    private var quotaWanted = false
     private var sendInFlight = false
     private var draftRequestId: String? = null
     private fun patch(block: (WorkbenchState) -> WorkbenchState) { mutableState.value = block(current) }
@@ -120,7 +123,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         }
         subscription = null; catalogReads.clear(); catalogAttempts.clear()
         historyOwners.clear()
-        patch { it.copy(modelCatalogLoading = emptySet(), histories = it.histories.mapValues { (_, h) -> h.copy(loading = false,fragments = emptyList()) }) }
+        patch { it.copy(queue = null, claudeVersions = null, modelCatalogLoading = emptySet(), histories = it.histories.mapValues { (_, h) -> h.copy(loading = false,fragments = emptyList()) }) }
         return generation
     }
     suspend fun start() = withContext(dispatcher) {
@@ -147,7 +150,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     }
     private suspend fun chooseEndpoint(endpoint: String, prepare: (suspend () -> Unit)? = null) {
         if (endpoint == current.endpoint && endpoint.isNotEmpty() && prepare == null) { reconnect(); return }
-        val ticket = stop(); retryCount = 0; quotaWanted = false; preferenceLoaded = false; draftRequestId = null
+        val ticket = stop(); retryCount = 0; preferenceLoaded = false; draftRequestId = null
         needsReload.clear()
         visibleSession = null
         historyId = null
@@ -166,7 +169,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         require(endpoint.isNotEmpty())
         val pin = normalizeFingerprint(rawPin)
         if (transport.fingerprint(endpoint) == pin) return@withContext
-        if (current.endpoint.isNotEmpty() && parseUrl(endpoint,true).origin() == parseUrl(current.endpoint,true).origin()) {
+        if (current.endpoint.isNotEmpty() && parseServiceUrl(endpoint).origin() == parseServiceUrl(current.endpoint).origin()) {
             stop(); retryOnForeground = false; patch { it.copy(status = "offline",authenticated = false,error = "工作台证书设置已修改，请重新连接。") }
         }
         transport.setFingerprint(endpoint,pin)
@@ -268,7 +271,6 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         if (type == "approval.reply" && fields.has("plan")) {
             require(frame.toByteArray(Charsets.UTF_8).size <= 256 * 1024) { "计划内容过长，请缩短后重试。" }
         }
-        if (type == "quota.watch") quotaWanted = fields.optBoolean("active")
         val connection = socket
         check(connection != null && current.status == "online") { "请等待工作台连接后重试。" }
         check(id !in pending) { "操作正在进行，请等待工作台响应。" }
@@ -331,7 +333,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         val waiter = pending[id] ?: return
         if (waiter.type !in historyCommands) return
         try {
-            check(waiter.frame == null && waiter.sessionId == frame.opt("sessionId")) { "历史分块与请求不匹配，请重新读取。" }
+            check(waiter.frame == null && waiter.directSnapshot == null && waiter.sessionId == frame.opt("sessionId")) { "历史分块与请求不匹配，请重新读取。" }
             val transfer = waiter.transfer ?: HistoryTransfer(id,requireNotNull(waiter.sessionId),waiter.type == "session.history").also { waiter.transfer = it }
             val page = transfer.append(frame)
             armTimeout(id,waiter)
@@ -350,7 +352,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     }
     suspend fun loadModelCatalog(sessionId: String) = withContext(dispatcher) {
         val session = current.sessions.find { it.id == sessionId } ?: error("这个会话已不存在。")
-        val key = session.device?.id ?: session.id
+        val key = session.device?.id ?: error("会话未关联电脑，无法读取模型目录。")
         val existing = catalogReads[key]
         if (existing != null) { existing.task.await(); return@withContext }
         val ticket = generation
@@ -379,12 +381,10 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         if (current.status != "online") return
         val ticket = generation
         val present = current.devices.associateBy { it.id }
-        current.sessions.filter { session ->
-            session.activeRun == null && session.device?.id != current.localDeviceId &&
-                (session.device == null || session.device.id == current.serverDeviceId ||
-                    present[session.device.id]?.ready == true)
-        }.distinctBy { it.device?.id ?: it.id }.forEach { session ->
-            val key = session.device?.id ?: session.id
+        current.sessions.forEach { session ->
+            val key = session.device?.id ?: return@forEach
+            if (session.activeRun != null || key == current.localDeviceId ||
+                (key != current.serverDeviceId && present[key]?.ready != true)) return@forEach
             if (!catalogAttempts.add(key)) return@forEach
             scope.launch {
                 if (ticket != generation) return@launch
@@ -400,7 +400,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     private fun upsert(session: Session): Session? { val old = current.sessions.find { it.id == session.id }; patch { it.copy(sessions = listOf(session) + it.sessions.filter { s -> s.id != session.id }) }; return old }
     private fun cacheCatalog(session: Session, event: DeskEvent) {
         if (event.payload.optString("type") != "native.capabilities" || event.payload.optJSONArray("models") == null) return
-        val key = session.device?.id ?: session.id
+        val key = session.device?.id ?: return
         if ((current.modelCatalogs[key]?.at ?: "") > event.createdAt) return
         patch { it.copy(modelCatalogs = it.modelCatalogs + (key to Catalog(event.payload.getJSONArray("models").objects().map(ModelInfo::from),event.createdAt)), modelCatalogErrors = it.modelCatalogErrors - key) }
     }
@@ -415,7 +415,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
             val sessionId = when (frame.optString("type")) {
                 "session.updated" -> frame.optJSONObject("session")?.optString("id")
                 "session.event" -> frame.optJSONObject("event")?.optString("sessionId")
-                "session.fragment" -> frame.optString("sessionId")
+                "session.fragment", "session.queue" -> frame.optString("sessionId")
                 else -> null
             }
             pending.entries.firstOrNull { it.value.type == "session.subscribe" && it.value.transfer != null && it.value.frame == null && it.value.sessionId == sessionId }?.let { (id, reading) ->
@@ -442,6 +442,39 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
             }; return
         }
         if (frame.optString("type") == "session.snapshot" && (waiter == null || waiter.type !in historyCommands || waiter.frame != null || (!replay && waiter.transfer != null) || waiter.sessionId != frame.optJSONObject("session")?.optString("id"))) return
+        if (!replay && frame.optString("type") == "session.snapshot" && waiter != null) {
+            val id = frame.getString("requestId")
+            try {
+                validateSnapshot(frame, id, requireNotNull(waiter.sessionId), waiter.type == "session.history")
+                if (waiter.type == "session.subscribe") {
+                    check(waiter.directSnapshot == null)
+                    waiter.directSnapshot = frame
+                    return
+                }
+            } catch (_: Exception) {
+                failHistory(id, waiter, IllegalStateException("历史快照格式无效，请重新读取。"))
+                return
+            }
+        }
+        if (frame.optString("type") == "session.queue") {
+            val sessionId = frame.getString("sessionId")
+            val direct = pending.entries.firstOrNull { it.value.directSnapshot != null && it.value.sessionId == sessionId }
+            if (direct == null && (openSession != sessionId || current.selectedId != sessionId)) return
+            val queue = try { MessageQueue.from(frame, sessionId) } catch (_: Exception) {
+                if (direct == null) error("消息队列格式无效。")
+                failHistory(direct.key, direct.value, IllegalStateException("消息队列格式无效，请重新读取。"))
+                return
+            }
+            // Small subscriptions arrive as two consecutive frames. Wait for the queue
+            // before replacing history just as we do for a chunked subscription.
+            if (direct != null) {
+                val snapshot = requireNotNull(direct.value.directSnapshot)
+                direct.value.directSnapshot = null
+                receive(snapshot, replay = true)
+            }
+            if (openSession == sessionId && current.selectedId == sessionId) patch { it.copy(queue = queue) }
+            return
+        }
         if (waiter != null && (waiter.type !in historyCommands || frame.optString("type") == "session.snapshot")) waiter.frame = frame
         when (frame.optString("type")) {
             "ready" -> {
@@ -454,7 +487,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                 handshake?.cancel(); handshake = null; retryCount = 0
                 val sessions = frame.getJSONArray("sessions").objects().map(Session::from)
                 val sessionIds = sessions.mapTo(mutableSetOf()) { it.id }
-                val catalogKeys = sessions.mapTo(mutableSetOf()) { it.device?.id ?: it.id }
+                val catalogKeys = sessions.mapNotNullTo(mutableSetOf()) { it.device?.id }
                 val nextHistoryId = frame.stringOrNull("historyId")
                 val keepHistory = nextHistoryId != null && historyId == nextHistoryId
                 historyId = nextHistoryId
@@ -462,6 +495,8 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                 val selected = current.selectedId?.takeIf { it in sessionIds }
                 patch { it.copy(status = "online", authenticated = true, error = null,
                     devices = emptyList(), serverDeviceId = frame.getString("serverDeviceId"),
+                    adapter = frame.getString("adapter"), account = null, queue = null,
+                    identity = frame.optJSONObject("identity")?.let(ServiceIdentity::from), claudeVersions = null,
                     version = frame.getString("version"), defaultModel = frame.stringOrNull("model"),
                     sessions = sessions, selectedId = selected, projects = frame.getJSONArray("projects").objects().map(Project::from),
                     quota = frame.optJSONObject("quota"),
@@ -478,14 +513,15 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                         catch (e: Exception) { if (ticket == generation && current.selectedId == selected && current.histories[selected]?.loadError == null) patch { it.copy(error = message(e)) } }
                     }
                 }
-                if (quotaWanted) scope.launch { runCatching { command("quota.watch",json("active" to true)) } }
             }
             "devices" -> { val devices = frame.optJSONArray("devices").objects().map(Device::from); patch { it.copy(devices = devices) }; preloadModelCatalogs() }
             "projects" -> {
                 val projects = frame.getJSONArray("projects").objects().map(Project::from)
                 patch { it.copy(projects = projects) }
             }
-            "quota" -> patch { it.copy(quota = frame) }
+            "quota" -> if (!current.usesApiKey) patch { it.copy(quota = frame) }
+            "identity.state" -> patch { it.copy(identity = frame.optJSONObject("identity")?.let(ServiceIdentity::from)) }
+            "claude.versions" -> patch { it.copy(claudeVersions = frame) }
             "session.updated" -> {
                 val session = Session.from(frame.getJSONObject("session")); val old = upsert(session); preloadModelCatalogs(); if (old == null) return; val run = session.activeRun
                 if (run?.surface == "terminal" || old.activeRun?.surface == "terminal") return
@@ -510,23 +546,19 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                 pending.entries.filter { it.value.type in historyCommands && it.value.sessionId == id }.toList().forEach { (requestId, reading) -> failHistory(requestId,reading,IllegalStateException("这个会话已不存在。")) }
                 needsReload.remove(id); historyOwners.remove(id)
                 if (openSession == id) openSession = null
-                patch { it.copy(sessions = it.sessions.filter { s -> s.id != id },histories = it.histories - id,selectedId = it.selectedId.takeUnless { selected -> selected == id },pins = it.pins - id,notices = it.notices.filter { n -> n.sessionId != id }) }; savePreferences()
+                patch { it.copy(queue = it.queue?.takeUnless { q -> q.sessionId == id }, sessions = it.sessions.filter { s -> s.id != id },histories = it.histories - id,selectedId = it.selectedId.takeUnless { selected -> selected == id },pins = it.pins - id,notices = it.notices.filter { n -> n.sessionId != id }) }; savePreferences()
             }
             "session.snapshot" -> {
                 val session = Session.from(frame.getJSONObject("session"))
                 // Older pages must not roll current run/permission metadata back to their capture time.
                 if (frame.optString("mode") != "prepend" || current.sessions.none { it.id == session.id }) upsert(session)
-                if (frame.optBoolean("reset")) patch { it.copy(modelCatalogs = it.modelCatalogs - (session.device?.id ?: session.id)) }
+                if (frame.optBoolean("reset") && session.device != null) patch { it.copy(modelCatalogs = it.modelCatalogs - session.device.id) }
                 frame.optJSONArray("events").objects().map(DeskEvent::from).findLast { it.payload.optString("type") == "native.capabilities" }?.let { cacheCatalog(session,it) }
                 if (frame.optString("mode") != "prepend") {
                     needsReload.remove(session.id)
                     if (current.selectedId == session.id) openSession = session.id
                 }
                 updateHistory(session.id) { applySnapshot(it,frame).copy(loading = it.loading) }
-                if (!replay && waiter?.type == "session.subscribe") {
-                    val following = waiter.following.toList(); waiter.following.clear(); waiter.followingChars = 0
-                    following.forEach { receive(it,replay = true) }
-                }
             }
             "session.fragment" -> { val id = frame.getString("sessionId"); if (id == openSession) updateHistory(id) { addFragment(it,id,frame.getString("runId"),frame.getJSONObject("payload")) } }
             "session.event" -> {
@@ -539,10 +571,11 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                 else if (waiter?.type in historyCommands) failHistory(frame.optString("requestId"),waiter!!,IllegalStateException(frame.words("phrase",frame.optString("message","无法读取历史。"))))
                 else if (frame.optString("requestId") in historyRequestIds) Unit
                 else patch { it.copy(error = frame.words("phrase", frame.optString("message"))) }
-            "account.state" -> patch { it.copy(account = frame) }
+            "account.state" -> {
+                val changed = current.account != null && current.usesApiKey != (frame.optString("use") == "api-key")
+                patch { it.copy(account = frame, quota = if (changed || frame.optString("use") == "api-key") null else it.quota) }
+            }
             "web.settings.state" -> { val values = frame.getJSONObject("values"); patch { it.copy(webSettings = values) } }
-            "usage.summary" -> patch { it.copy(usageSummary = frame) }
-            "usage.page" -> patch { it.copy(usagePage = frame) }
         }
     }
     /** Navigation must not wait for a network reply or cancel the read when its list disappears. */
@@ -556,7 +589,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         check(current.sessions.any { it.id == id }) { "这个会话已不存在。" }
         val alreadyOpen = current.selectedId == id && openSession == id && current.histories[id]?.loadError == null
         cancelHistoryReads(keepSession = id)
-        patch { it.copy(selectedId = id) }
+        patch { it.copy(selectedId = id, queue = it.queue?.takeIf { q -> q.sessionId == id }) }
         if (current.status != "online") return@withContext
         subscription?.takeIf { it.sessionId == id }?.let { it.task.await(); return@withContext }
         if (alreadyOpen) return@withContext
@@ -566,6 +599,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         }
         val cursor = current.histories[id]?.events?.lastOrNull()?.takeIf { id !in needsReload && it.createdAt.isNotBlank() }
         openSession = null
+        patch { it.copy(queue = null) }
         val ticket = generation
         val requestId = UUID.randomUUID().toString()
         historyOwners[id] = requestId
@@ -593,7 +627,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         read.start()
         read.await()
     }
-    fun newDraft() { scope.launch { cancelHistoryReads(); subscription?.task?.cancel(); subscription = null; patch { it.copy(selectedId = null) } } }
+    fun newDraft() { scope.launch { cancelHistoryReads(); subscription?.task?.cancel(); subscription = null; openSession = null; patch { it.copy(selectedId = null, queue = null) } } }
     suspend fun createSession(title: String = "新会话", requestId: String = UUID.randomUUID().toString(), onCreated: ((String) -> Unit)? = null): String = withContext(dispatcher) {
         val result = sendCommand("server.session.create",json("title" to title).apply { if (title == "新会话") put("autoTitle", true) },requestId)
         val id = result.stringOrNull("sessionId") ?: error("服务端没有返回新会话。")
@@ -633,7 +667,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         }
     }
     suspend fun sendMessage(text: String, model: String? = null, effort: String? = null, applyChoice: Boolean = false) = withContext(dispatcher) {
-        require(text.trim().isNotEmpty() && text.length <= 16000) { "请输入 1 至 16000 个字符。" }
+        require(text.trim().isNotEmpty() && text.length <= MESSAGE_LIMIT) { "请输入 1 至 16000 个字符。" }
         check(!sendInFlight) { "消息正在发送，请等待工作台响应。" }
         sendInFlight = true
         try {
@@ -645,7 +679,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     }
     suspend fun sendSessionText(sessionId: String, text: String, terminalId: String?) {
         val trimmed = text.trim()
-        require(trimmed.length in 1..16000) { "请输入 1 至 16000 个字符。" }
+        require(trimmed.length in 1..MESSAGE_LIMIT) { "请输入 1 至 16000 个字符。" }
         val session = current.sessions.find { it.id == sessionId } ?: error("这个会话已不存在。")
         val terminal = session.activeRun?.takeIf { it.surface == "terminal" }
         check(terminalId == terminal?.id) { "终端状态已改变，请核对后重试。" }
@@ -663,7 +697,10 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     }
     fun togglePin(id: String) { scope.launch { if (current.sessions.any { it.id == id }) { patch { it.copy(pins = if (id in it.pins) it.pins - id else it.pins + id) }; savePreferences() } } }
     fun readNotice(id: String? = null) { scope.launch { patch { it.copy(notices = it.notices.map { n -> if (id == null || n.id == id) n.copy(read = true) else n }) }; savePreferences() } }
-    fun setQuotaWatching(active: Boolean) { scope.launch { quotaWanted = active; if (current.status == "online") runCatching { command("quota.watch",json("active" to active)) } } }
+    fun setQuotaWatching(active: Boolean) { scope.launch {
+        if (current.status == "online" && (!active || !current.usesApiKey))
+            runCatching { command("quota.watch", json("active" to active)) }
+    } }
     fun dispose() {
         if (disposed) return
         disposed = true; active = false; stop(); transport.close(); scope.cancel()

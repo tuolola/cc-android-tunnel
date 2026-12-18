@@ -48,8 +48,8 @@ internal class FixtureTransport(private val device: JSONObject = json("id" to "s
                 val request = JSONObject(text); sent += request
                 if (request.optString("type") == "auth") {
                     check(request.optString("token") == "fixture-service-token-0123456789")
-                    check(request.optInt("protocolVersion") == 33 && !request.optBoolean("tunnel", true))
-                    frame(json("type" to "ready", "protocolVersion" to 33, "version" to "0.3.27", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray(sessions)))
+                    check(request.optInt("protocolVersion") == 36 && !request.optBoolean("tunnel", true))
+                    frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray(sessions)))
                     frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "name" to "Fixture server", "server" to true, "ready" to true))))
                 }
                 val id = request.optString("requestId")
@@ -57,6 +57,7 @@ internal class FixtureTransport(private val device: JSONObject = json("id" to "s
                 when (request.optString("type")) {
                     "session.subscribe" -> sessions.find { it.getString("id") == request.getString("sessionId") }?.let {
                         frame(json("type" to "session.snapshot", "requestId" to id, "session" to it, "mode" to "replace", "events" to events, "hasEarlier" to false))
+                        frame(json("type" to "session.queue", "sessionId" to request.getString("sessionId"), "queue" to json("paused" to false, "items" to JSONArray())))
                     }
                     "server.session.create" -> {
                         val session = session("created-${++created}", request.optString("title", "新会话"))

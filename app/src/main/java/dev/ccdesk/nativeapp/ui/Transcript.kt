@@ -15,7 +15,6 @@ data class ToolData(val id:String,val name:String="工具调用",val input:Strin
     var content by mutableStateOf(initial)
     var delivery by mutableStateOf("")
     var tool by mutableStateOf<ToolData?>(null)
-    fun searchable()=tool?.let{listOf(it.name,it.input,it.output,it.result).joinToString("\n")}?:content
 }
 data class RunTask(val id:String,val description:String,val kind:String,val progress:String="")
 val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审批","completed" to "已完成","cancelled" to "已停止","failed" to "运行失败")
