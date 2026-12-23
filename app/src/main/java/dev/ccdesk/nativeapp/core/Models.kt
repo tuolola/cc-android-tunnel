@@ -25,8 +25,10 @@ data class BackgroundService(val name: String, val state: String, val command: S
     }
 }
 
-data class Device(val id: String, val name: String = "", val platform: String? = null, val ready: Boolean? = null, val background: List<BackgroundService> = emptyList()) {
-    companion object { fun from(o: JSONObject) = Device(o.getString("id"), o.optString("name"), o.stringOrNull("platform"), if (o.has("ready")) o.optBoolean("ready") else null, o.optJSONArray("bg").objects().map(BackgroundService::from)) }
+data class Device(val id: String, val name: String = "", val platform: String? = null, val ready: Boolean? = null, val background: List<BackgroundService> = emptyList(),
+    val hostname: String? = null, val host: String? = null) {
+    companion object { fun from(o: JSONObject) = Device(o.getString("id"), o.optString("name"), o.stringOrNull("platform"), if (o.has("ready")) o.optBoolean("ready") else null, o.optJSONArray("bg").objects().map(BackgroundService::from),
+        o.stringOrNull("hostname"), o.stringOrNull("host")) }
 }
 data class ActiveRun(val id: String, val status: String, val connectionId: String = "", val waiting: String? = null, val surface: String? = null, val activity: String? = null, val holder: String? = null) {
     companion object { fun from(o: JSONObject) = ActiveRun(o.getString("id"),o.optString("status"),o.optString("connectionId"),o.stringOrNull("waiting"),o.stringOrNull("surface"),o.stringOrNull("activity"),o.stringOrNull("holder")) }
@@ -34,7 +36,8 @@ data class ActiveRun(val id: String, val status: String, val connectionId: Strin
 data class Session(val id: String, val title: String = "新会话", val projectPath: String = "", val device: Device? = null,
     val createdAt: String = "", val updatedAt: String = "", val permissionMode: String = "", val model: String? = null,
     val effort: String? = null, val activeRun: ActiveRun? = null, val modeBeforePlan: String? = null, val muted: Boolean = false,
-    val queued: QueueSummary? = null, val memory: MemorySource? = null) {
+    val queued: QueueSummary? = null, val memory: MemorySource? = null,
+    val subagentCount: Int = 0, val subagentRevision: Long? = null) {
     companion object {
         fun from(o: JSONObject) = Session(
             o.getString("id"), o.optString("title","新会话"), o.optString("projectPath"),
@@ -43,6 +46,8 @@ data class Session(val id: String, val title: String = "新会话", val projectP
             o.optJSONObject("activeRun")?.let(ActiveRun::from), o.stringOrNull("modeBeforePlan"), o.optBoolean("muted"),
             o.optJSONObject("queued")?.let(QueueSummary::from),
             o.optJSONObject("memory")?.let { MemorySource(it.getString("device"), it.getString("path")) },
+            if (o.has("subagentCount")) (o.opt("subagentCount") as Int).also { require(it >= 0) } else 0,
+            if (o.has("subagentRevision")) o.sequenceNumber("subagentRevision") else null,
         )
     }
 }
@@ -93,11 +98,14 @@ data class WorkbenchState(val status: String = "loading", val endpoint: String =
     val modelCatalogLoading: Set<String> = emptySet(), val modelCatalogErrors: Map<String,String> = emptyMap(),
     val projects: List<Project> = emptyList(), val quota: JSONObject? = null,
     val adapter: String? = null, val queue: MessageQueue? = null,
-    val identity: ServiceIdentity? = null, val claudeVersions: JSONObject? = null) {
+    val identity: ServiceIdentity? = null, val claudeVersions: JSONObject? = null,
+    val connectionId: String? = null, val subagents: List<Subagent> = emptyList(),
+    val projectPins: List<String> = emptyList()) {
     val usesApiKey: Boolean get() = account?.optString("use") == "api-key"
     val accountReady: Boolean get() = usesApiKey || account?.optBoolean("loggedIn") == true
 }
-data class Preferences(val pins: List<String> = emptyList(), val notices: List<Notice> = emptyList())
+data class Preferences(val pins: List<String> = emptyList(), val notices: List<Notice> = emptyList(),
+    val projectPins: List<String> = emptyList())
 
 private fun fragmentKey(p: JSONObject) = listOf(p.optString("type"), p.stringOrNull("messageId") ?: p.stringOrNull("toolId") ?: p.stringOrNull("taskId") ?: "", p.optString("stream")).joinToString("/")
 fun addFragment(history: History, sessionId: String, runId: String, payload: JSONObject): History {

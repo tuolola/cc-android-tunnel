@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ccdesk.nativeapp.core.BackgroundService
+import dev.ccdesk.nativeapp.core.Device
+import dev.ccdesk.nativeapp.core.orderedProjects
 import dev.ccdesk.nativeapp.core.RemoteComputer
 import dev.ccdesk.nativeapp.core.RemoteComputerStatus
 import dev.ccdesk.nativeapp.core.Project
@@ -53,6 +55,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var memoryProject by remember(state.endpoint) { mutableStateOf<Project?>(null) }
+    var editingDevice by remember(state.connectionId) { mutableStateOf<Device?>(null) }
     var projectMenu by remember(state.endpoint) { mutableStateOf<Project?>(null) }
     var background by remember(state.endpoint) { mutableStateOf<Pair<String, BackgroundService>?>(null) }
     var projectAction by remember { mutableStateOf("") }
@@ -61,7 +64,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     var error by remember { mutableStateOf("") }
     val creationRequests = remember(state.endpoint) { mutableMapOf<Pair<String, String>, String>() }
     val collapsed = remember(state.endpoint) { mutableStateMapOf<String, Boolean>() }
-    val allComputers = remember(state.sessions, state.projects, state.devices, state.serverDeviceId, state.localDeviceId, state.status, state.pins) { remoteComputers(state) }
+    val allComputers = remember(state.sessions, state.projects, state.devices, state.serverDeviceId, state.localDeviceId, state.status, state.pins, state.projectPins) { remoteComputers(state) }
     val computers = if (query.isBlank()) allComputers else remember(allComputers, query) { remoteComputers(state, query) }
     fun perform(action: suspend () -> Unit) {
         if (busy) return
@@ -76,6 +79,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
     }
     BackHandler(enabled = active) {
         if (!busy) when {
+            editingDevice != null -> editingDevice = null
             background != null -> background = null
             memoryProject != null -> memoryProject = null
             projectMenu != null -> projectMenu = null
@@ -130,7 +134,8 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                     computers.forEach { computer ->
                         item(key = computer.device.id) {
                             RemoteComputerCard(computer, expanded = collapsed[computer.device.id] != true || query.isNotBlank(),
-                                selectedId = state.selectedId, pins = state.pins,
+                                selectedId = state.selectedId, pins = state.pins, projectPins = state.projectPins,
+                                onRename = { editingDevice = computer.device },
                                 onToggle = { collapsed[computer.device.id] = collapsed[computer.device.id] != true },
                                 onOpen = { repository.openSession(it.id); onClose() },
                                 onCreate = { project -> perform {
@@ -181,14 +186,23 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
             }
         }
     }
+    DeviceNameSheet(repository, editingDevice) { editingDevice = null }
     MemorySheet(repository, state, project = memoryProject) { memoryProject = null }
     val closeProjectMenu = { if (!busy) projectMenu = null }
     DeskSheetOverlay(projectMenu != null, closeProjectMenu, dismissible = !busy, scrimLabel = "关闭项目选项") {
         projectMenu?.let { project ->
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DeskText(project.label, size = 20, weight = FontWeight.SemiBold)
-                DeskText(project.path, size = 13, color = c.mutedForeground)
+            val projects = state.orderedProjects(project.device.id)
+            val sorting = projectAction == "order"
+            Column(Modifier.fillMaxWidth().then(if (sorting) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DeskText(if (sorting) "项目排序" else project.label, size = 20, weight = FontWeight.SemiBold)
+                if (!sorting) DeskText(project.path, size = 13, color = c.mutedForeground)
                 when (projectAction) {
+                    "order" -> {
+                        ProjectOrder(projects, state.projectPins, project, state.status == "online" && !busy) { ordered ->
+                            perform { repository.orderProjects(projects, ordered) }
+                        }
+                        DeskAction("完成", !busy, primary = true, loading = busy) { projectMenu = null }
+                    }
                     "rename" -> {
                         DeskField(projectName, { projectName = it }, "项目名称（留空使用文件夹名称）", Modifier.fillMaxWidth(), enabled = !busy, maxLength = 60)
                         DeskAction("保存名称", !busy && state.status == "online", primary = true, loading = busy) { perform {
@@ -204,6 +218,10 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                         } }
                     }
                     else -> {
+                        if (projects.size > 1) RemoteMenuRow("项目排序", "list-filter") { projectAction = "order" }
+                        RemoteMenuRow(if (project.root in state.projectPins) "取消置顶项目" else "置顶项目", "pin") {
+                            perform { repository.toggleProjectPin(project); projectMenu = null }
+                        }
                         RemoteMenuRow("共享记忆", "link-2") { projectMenu = null; memoryProject = project }
                         RemoteMenuRow("重命名项目", "pencil") { projectAction = "rename" }
                         RemoteMenuRow("移除项目", "trash-2") { projectAction = "remove" }
@@ -274,7 +292,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
 }
 
 @Composable private fun RemoteComputerCard(computer: RemoteComputer, expanded: Boolean, selectedId: String?, pins: List<String>,
-    onToggle: () -> Unit, onOpen: (Session) -> Unit, onCreate: (Project) -> Unit, onProject: (Project) -> Unit,
+    projectPins: List<String>, onRename: () -> Unit, onToggle: () -> Unit, onOpen: (Session) -> Unit, onCreate: (Project) -> Unit, onProject: (Project) -> Unit,
     onBackground: (BackgroundService) -> Unit, workbenchOnline: Boolean, busy: Boolean) {
     val c = LocalDeskColors.current
     val statusLabel = when (computer.status) {
@@ -299,11 +317,13 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 DeskText(computer.name, size = 17, weight = FontWeight.Medium, maxLines = 1)
+                computer.device.hostname?.let { DeskText(it, size = 12, color = c.mutedForeground, maxLines = 1) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(6.dp).background(statusColor, CircleShape))
                     DeskText("$statusLabel · ${computer.sessions.size} 个会话" + if (computer.duplicateName) " · ${computer.device.id.takeLast(6)}" else "", size = 12, color = c.mutedForeground, maxLines = 2)
                 }
             }
+            if (workbenchOnline) DeskIconButton("pencil", "重命名电脑 ${computer.name}", !busy, onClick = onRename)
             DeskChevron(expanded, size = 18.dp)
         }
         DeskExpandable(expanded) {
@@ -318,6 +338,7 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
                 computer.projects.forEach { project ->
                     key(project.root) {
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (project.root in projectPins) DeskIcon("pin", size = 15.dp, tint = c.primary)
                             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                                 DeskText(project.label, size = 15, weight = FontWeight.SemiBold, maxLines = 1)
                                 DeskText(project.path, size = 12, color = c.mutedForeground, maxLines = 1)
@@ -353,4 +374,5 @@ fun RemoteScreen(repository: WorkbenchRepository, onNavigate: (String) -> Unit, 
         }
         DeskIcon("chevron-right", size = 15.dp, tint = c.mutedForeground)
     }
+    SessionSubagents(session, Modifier.padding(start = 28.dp, end = 8.dp))
 }

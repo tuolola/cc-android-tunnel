@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 data class ToolData(val id:String,val name:String="工具调用",val input:String="",val output:String="",val result:String="",val status:String="",val elapsed:Double=0.0,val taskId:String="",val approvalId:String="",val allowed:Boolean?=null,val target:String="",val exitCode:Int?=null,
     val approvalReason:String="", val safetyCheck:Boolean=false, val planMode:String="", val planEdited:Boolean=false, val deadline:String="", val expired:Boolean=false)
-@Stable class ChatRow(val id:String,val runId:String,val kind:String,initial:String="") {
+@Stable class ChatRow(val id:String,val runId:String,val kind:String,initial:String="",val messageId: String? = null) {
     var content by mutableStateOf(initial)
     var delivery by mutableStateOf("")
     var tool by mutableStateOf<ToolData?>(null)
@@ -33,7 +33,7 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
     private val tools=mutableMapOf<String,ChatRow>()
     private val approvals=mutableMapOf<String,ChatRow>()
     private val users=mutableMapOf<String,ChatRow>()
-    private var block:Pair<String,ChatRow>?=null
+    private val textRows = mutableMapOf<String, ChatRow>()
     private var previous=emptyList<DeskEvent>()
     private var previousActive:String?=null
     private var previousEvents=emptyList<DeskEvent>()
@@ -64,7 +64,8 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
             if(common>0){val changed=all.getOrNull(common)?.runId?:previous.getOrNull(common)?.runId;while(common>0&&all[common-1].runId==changed)common--}
             from=common
             val affected=(previous.drop(common)+all.drop(common)).map{it.runId}.toSet()
-            rows.removeAll{it.runId in affected};tools.entries.removeAll{it.value.runId in affected};approvals.entries.removeAll{it.value.runId in affected};users.entries.removeAll{it.value.runId in affected};block=null
+            rows.removeAll{it.runId in affected};tools.entries.removeAll{it.value.runId in affected};approvals.entries.removeAll{it.value.runId in affected};users.entries.removeAll{it.value.runId in affected}
+            textRows.entries.removeAll { it.value.runId in affected }
             eventRows.entries.removeAll{it.value.runId in affected}
             val checkpoint=all.getOrNull(common)?.runId?.let{checkpoints[it]}
             context=checkpoint?.context;usage=checkpoint?.usage;nativeModel=checkpoint?.model.orEmpty();status=checkpoint?.status.orEmpty();statusSurface=checkpoint?.statusSurface.orEmpty();tasks=checkpoint?.tasks.orEmpty()
@@ -73,15 +74,42 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
         for(i in from until all.size){val e=all[i];checkpoints.putIfAbsent(e.runId,Checkpoint(context,usage,nativeModel,status,statusSurface,tasks));apply(e,active)}
         previous=all;previousActive=active;previousEvents=events;previousFragments=fragments
     }
-    private fun add(e:DeskEvent,kind:String,text:String="",id:String="${e.runId}/$kind/${e.sequence}"):ChatRow = ChatRow(id,e.runId,kind,text).also{rows.add(it)}
+    private fun add(e:DeskEvent,kind:String,text:String="",id:String="${e.runId}/$kind/${e.sequence}"):ChatRow = ChatRow(id,e.runId,kind,text, if (kind == "user") e.payload.opt("messageId") as? String else null).also{rows.add(it)}
     private fun tool(e:DeskEvent,id:String):ChatRow=tools.getOrPut("${e.runId}/$id") {add(e,"tool",id="${e.runId}/$id/tool").also{it.tool=ToolData(id)}}
     private fun apply(e:DeskEvent,active:String?) {
         val p=e.payload
         when(p.optString("type")) {
-            "message.user"->{block=null;val id=p.optString("messageId");users[id]=add(e,"user",if(p.optBoolean("continued"))"继续上一轮" else p.optString("text"),"${e.runId}/user/$id")}
-            "message.delivery"->users[p.optString("messageId")]?.delivery=p.optString("status")
-            "text.delta","thinking.delta"->{val key="${e.runId}/${p.optString("type")}/${p.optString("messageId")}";if(block?.first!=key)block=key to add(e,if(p.optString("type")=="text.delta")"reply" else "thinking");block!!.second.content+=p.optString("text");eventRows[eventKey(e)]=block!!.second}
-            "tool.requested"->{block=null;val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(name=p.optString("name"),input=p.optString("input"),target=p.optString("target"))}
+            "message.user" -> {
+                val id = p.opt("messageId") as? String ?: return
+                users[id] = add(e, "user", if (p.optBoolean("continued")) "继续上一轮" else p.optString("text"), "${e.runId}/user/$id")
+            }
+            "message.delivery" -> {
+                val id = p.opt("messageId") as? String ?: return
+                val row = users[id]?.takeIf { it.runId == e.runId } ?: return
+                val delivery = p.opt("status") as? String ?: return
+                if (delivery == "withdrawn") {
+                    users.remove(id)
+                    rows.remove(row)
+                } else {
+                    row.delivery = delivery
+                    // A late receipt without 'here' leaves the original position intact.
+                    if (delivery == "received" && p.opt("here") == true && rows.lastOrNull() !== row) {
+                        rows.remove(row)
+                        rows.add(row)
+                    }
+                }
+            }
+            "turn.stopped" -> add(e, "notice", p.words("reason", "已停止当前轮"))
+            "text.delta", "thinking.delta" -> {
+                val kind = if (p.optString("type") == "text.delta") "reply" else "thinking"
+                val id = p.opt("messageId") as? String ?: return
+                val key = "${e.runId}/$kind/$id"
+                // An interjected message can split two chunks of the same reply.
+                val row = textRows.getOrPut(key) { add(e, kind) }
+                row.content += p.optString("text")
+                eventRows[eventKey(e)] = row
+            }
+            "tool.requested"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(name=p.optString("name"),input=p.optString("input"),target=p.optString("target"))}
             "tool.input"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(input=p.optString("input"))}
             "tool.input.delta"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(input=row.tool!!.input.takeUnless{it=="{}"}.orEmpty()+p.optString("text"));eventRows[eventKey(e)]=row}
             "tool.output"->{val row=tool(e,p.optString("toolId"));row.tool=row.tool!!.copy(output=row.tool!!.output+p.optString("text"));eventRows[eventKey(e)]=row}
@@ -91,7 +119,7 @@ val runLabels=mapOf("running" to "运行中","awaiting_approval" to "等待审�
             "approval.requested"->{val row=tool(e,p.optString("toolId"));val id=p.optString("approvalId");row.tool=row.tool!!.copy(approvalId=id, approvalReason=p.optString("reason"), safetyCheck=p.optBoolean("safetyCheck"), deadline=p.optString("deadline"));approvals[id]=row}
             "approval.held"->approvals[p.optString("approvalId")]?.let{it.tool=it.tool!!.copy(deadline="")}
             "approval.resolved"->approvals[p.optString("approvalId")]?.let{it.tool=it.tool!!.copy(allowed=p.optBoolean("allowed"), planMode=p.optString("mode"), planEdited=p.optBoolean("edited"), expired=p.optBoolean("expired"), deadline="")}
-            "run.status"->{status=p.optString("status");statusSurface=p.optString("surface");if(status in listOf("completed","cancelled","failed")){block=null;add(e,"status",listOfNotNull(runLabels[status],p.words("reason").takeIf{it.isNotEmpty()}).joinToString(" · "))}}
+            "run.status"->{status=p.optString("status");statusSurface=p.optString("surface");if(status in listOf("completed","cancelled","failed")){add(e,"status",listOfNotNull(runLabels[status],p.words("reason").takeIf{it.isNotEmpty()}).joinToString(" · "))}}
             "run.error"->add(e,"error",p.words("phrase",p.optString("message")))
             "native.notice"->add(e,"notice",p.words("text"))
             "native.mode"->permissionNames[p.optString("permissionMode")]?.let { add(e, "notice", "审批模式已切换为$it") }

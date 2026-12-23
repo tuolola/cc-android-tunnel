@@ -49,8 +49,9 @@ fun remoteComputers(state: WorkbenchState, query: String = ""): List<RemoteCompu
     val search = query.trim()
     return names.values.mapNotNull { device ->
         val allSessions = sessions[device.id].orEmpty()
-        val allProjects = projects[device.id].orEmpty()
-        val computerMatches = search.isEmpty() || device.name.contains(search, ignoreCase = true) || device.id.contains(search, ignoreCase = true)
+        val allProjects = projects[device.id].orEmpty().sortedByDescending { it.root in state.projectPins }
+        val computerMatches = search.isEmpty() || listOfNotNull(device.name, device.hostname, device.host, device.id)
+            .any { it.contains(search, ignoreCase = true) }
         val matchingProjects = if (computerMatches) allProjects else allProjects.filter {
             it.label.contains(search, ignoreCase = true) || it.path.contains(search, ignoreCase = true)
         }

@@ -105,11 +105,12 @@ internal class AndroidWorkbenchTransport(context: Context) : WorkbenchTransport 
     override suspend fun readPreferences(endpoint: String) = withContext(Dispatchers.IO) {
         runCatching {
             val data = JSONObject(prefs.getString("preferences:$endpoint","{}").orEmpty())
-            Preferences(data.optJSONArray("pins").strings(),data.optJSONArray("notices").objects().mapNotNull { runCatching { Notice.from(it) }.getOrNull() }.take(100))
+            Preferences(data.optJSONArray("pins").strings(),data.optJSONArray("notices").objects().mapNotNull { runCatching { Notice.from(it) }.getOrNull() }.take(100),
+                data.optJSONArray("projectPins").strings())
         }.getOrDefault(Preferences())
     }
     override suspend fun writePreferences(endpoint: String, preferences: Preferences) = withContext(Dispatchers.IO) {
-        val data = json("pins" to JSONArray(preferences.pins),"notices" to JSONArray(preferences.notices.map { it.toJson() }))
+        val data = json("pins" to JSONArray(preferences.pins), "projectPins" to JSONArray(preferences.projectPins), "notices" to JSONArray(preferences.notices.map { it.toJson() }))
         check(prefs.edit().putString("preferences:$endpoint",data.toString()).commit()) { "本机偏好暂时无法保存。" }; Unit
     }
     override suspend fun credential(endpoint: String) = withOrigin(endpoint) { secrets.read(secrets.credentialName(it)) }

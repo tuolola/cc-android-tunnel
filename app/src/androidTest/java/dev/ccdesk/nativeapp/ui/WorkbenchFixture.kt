@@ -19,6 +19,14 @@ internal class FixtureTransport(private val device: JSONObject = json("id" to "s
     val sessions = mutableListOf(session("session-1", "UI fixture"))
     /** Events returned by the next session snapshot. */
     var events = JSONArray()
+    var adapter = "simulation"
+    var agents = JSONArray()
+    var agentEvents = JSONArray()
+    var earlierAgentEvents = JSONArray()
+    fun event(n: Int, payload: JSONObject, parent: String = "session-1") = json(
+        "sessionId" to parent, "runId" to "run", "sequence" to n,
+        "createdAt" to "2026-12-22T00:00:00Z", "payload" to payload)
+
 
     fun session(id: String, title: String, model: String? = null, activeRun: JSONObject? = null): JSONObject =
         json("id" to id, "title" to title, "projectPath" to "/workspace/fixture-project", "permissionMode" to "default", "device" to device,
@@ -48,8 +56,8 @@ internal class FixtureTransport(private val device: JSONObject = json("id" to "s
                 val request = JSONObject(text); sent += request
                 if (request.optString("type") == "auth") {
                     check(request.optString("token") == "fixture-service-token-0123456789")
-                    check(request.optInt("protocolVersion") == 36 && !request.optBoolean("tunnel", true))
-                    frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray(sessions)))
+                    check(request.optInt("protocolVersion") == 38 && !request.optBoolean("tunnel", true))
+                    frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to adapter, "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray(sessions)))
                     frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "name" to "Fixture server", "server" to true, "ready" to true))))
                 }
                 val id = request.optString("requestId")
@@ -58,6 +66,22 @@ internal class FixtureTransport(private val device: JSONObject = json("id" to "s
                     "session.subscribe" -> sessions.find { it.getString("id") == request.getString("sessionId") }?.let {
                         frame(json("type" to "session.snapshot", "requestId" to id, "session" to it, "mode" to "replace", "events" to events, "hasEarlier" to false))
                         frame(json("type" to "session.queue", "sessionId" to request.getString("sessionId"), "queue" to json("paused" to false, "items" to JSONArray())))
+                    }
+                    "subagent.list" -> frame(json("type" to "subagent.list", "requestId" to id,
+                        "sessionId" to request.getString("sessionId"), "agents" to agents))
+                    "subagent.history" -> {
+                        val earlier = request.has("beforeSequence")
+                        val page = if (earlier) earlierAgentEvents else agentEvents
+                        frame(json("type" to "subagent.page", "requestId" to id, "sessionId" to request.getString("sessionId"),
+                            "agentId" to request.getString("agentId"), "events" to page,
+                            "firstSequence" to (page.optJSONObject(0)?.getInt("sequence") ?: 0),
+                            "hasEarlier" to (!earlier && earlierAgentEvents.length() > 0)))
+                    }
+                    "message.withdraw" -> {
+                        val withdrawn = event(events.length() + 1, json("type" to "message.delivery",
+                            "messageId" to request.getString("messageId"), "status" to "withdrawn"), request.getString("sessionId"))
+                        events.put(withdrawn)
+                        frame(json("type" to "session.event", "event" to withdrawn))
                     }
                     "server.session.create" -> {
                         val session = session("created-${++created}", request.optString("title", "新会话"))

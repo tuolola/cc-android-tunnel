@@ -298,6 +298,7 @@ private val modelPages=mapOf("models" to 0,"more" to 1,"custom" to 2)
     val c=LocalDeskColors.current
     var pending by remember{mutableStateOf("")}
     LaunchedEffect(visible){if(visible)pending=""}
+    val agents = LocalAgents.current
     val blocked=readOnly||busy;val draft=session.id.isEmpty();val running=session.activeRun!=null
     fun fire(type:String,fields:JSONObject){pending=type;send(type,fields)}
     val notice=when{
@@ -339,6 +340,12 @@ private val modelPages=mapOf("models" to 0,"more" to 1,"custom" to 2)
                     info.tasks.forEach{task->key(task.id){Column(Modifier.fillMaxWidth().background(c.muted,RoundedCornerShape(12.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         SNativeText(task.description.ifEmpty{task.kind},size=14,lineHeight=20)
                         if(task.progress.isNotEmpty())SNativeText(task.progress,size=12,lineHeight=16,color=c.mutedForeground)
+                        agents?.entries?.find { it.agentId == task.id }?.let { agent ->
+                            DeskAction("查看子代理 · ${agent.statusText}", !busy) {
+                                close()
+                                agents.open(session.id, agent)
+                            }
+                        }
                         DeskAction("停止任务",!blocked&&running,modifier=Modifier.fillMaxWidth(),loading=busy&&pending=="run.task.stop"){fire("run.task.stop",json("runId" to session.activeRun?.id,"taskId" to task.id))}
                     }}}
                 }

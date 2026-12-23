@@ -50,6 +50,7 @@ internal fun rememberFindState(
     val options = find.options
     val header = if (history?.hasEarlier == true && online) 1 else 0
     val latestHeader by rememberUpdatedState(header)
+    val latestRows by rememberUpdatedState(rows)
     val stop by rememberUpdatedState(stopFollowing)
     val earlier by rememberUpdatedState(loadEarlier)
     LaunchedEffect(find, query, options) {
@@ -58,7 +59,7 @@ internal fun rememberFindState(
         if (query.isEmpty()) return@LaunchedEffect
         delay(160)
         val engine = withContext(Dispatchers.Default) { ConversationSearch(query, options) }
-        snapshotFlow { rows.map { SearchRow(it.id, it.kind, it.content, it.tool) } }.conflate().collect { page ->
+        snapshotFlow { latestRows.map { SearchRow(it.id, it.kind, it.content, it.tool) } }.conflate().collect { page ->
             val previous = find.current
             val result = withContext(Dispatchers.Default) { engine.find(page) { ensureActive() } }
             val retained = result.hits.indexOfFirst {

@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.ccdesk.nativeapp.R
+import dev.ccdesk.nativeapp.core.PROTOCOL_VERSION
 import dev.ccdesk.nativeapp.core.UsageFilter
 import dev.ccdesk.nativeapp.core.usagePage
 import dev.ccdesk.nativeapp.core.WorkbenchRepository
@@ -169,12 +170,13 @@ fun SecondaryScreen(route: String, repository: WorkbenchRepository, onNavigate: 
         backEnabled = backEnabled,
         onPresentChange = onPresentChange,
         backLabel = parent?.let { "返回${titleFor(it)}" } ?: "返回") { page ->
-        key(page, if (page in setOf("access", "usage", "service")) state.endpoint else "") {
+        key(page, if (page in setOf("access", "usage", "service", "devices")) state.endpoint else "") {
             val pageDocument = licenseDocumentFor(page)
             if (pageDocument != null) LicenseDocumentContent(pageDocument)
             else when (page) {
                 "settings" -> SettingsContent(state, repository, navigate)
                 "connection" -> ConnectionContent(state, repository, navigate, onOpenChat)
+                "devices" -> if (state.status == "online") DeviceNames(state, repository) else ConnectionRequired(navigate)
                 "service" -> if (state.status == "online") ServiceSettings(state, repository) else ConnectionRequired(navigate)
                 "usage" -> UsageContent(state, repository, navigate)
                 "access" -> AccessContent(state, repository, navigate)
@@ -187,9 +189,9 @@ fun SecondaryScreen(route: String, repository: WorkbenchRepository, onNavigate: 
 }
 
 private fun licenseDocumentFor(route: String) = licenseDocuments.firstOrNull { route == "licenses/${it.id}" }
-private fun titleFor(route: String) = licenseDocumentFor(route)?.title ?: when (route) { "settings" -> "设置"; "service" -> "工作台标识与版本"; "connection" -> "连接工作台"; "usage" -> "账号与用量"; "access" -> "访问管理"; "notifications" -> "通知"; "licenses" -> "开源许可与致谢"; else -> "帮助" }
+private fun titleFor(route: String) = licenseDocumentFor(route)?.title ?: when (route) { "settings" -> "设置"; "service" -> "工作台标识与版本"; "devices" -> "设备名称"; "connection" -> "连接工作台"; "usage" -> "账号与用量"; "access" -> "访问管理"; "notifications" -> "通知"; "licenses" -> "开源许可与致谢"; else -> "帮助" }
 private fun tabIndex(route: String) = when {
-    route == "licenses" || route == "service" -> settingTabs.size
+    route in setOf("licenses", "service", "devices") -> settingTabs.size
     licenseDocumentFor(route) != null -> settingTabs.size + 1
     else -> settingTabs.indexOfFirst { it.first == route }
 }
@@ -257,6 +259,7 @@ internal fun SettingsPanel(route: String, title: String, onNavigate: (String) ->
         Triple("remote", "远程控制 · 电脑与会话", "电脑 客户端 远程 项目"),
         Triple("connection", "连接设置", "服务 地址 凭据 证书 工作台"),
         Triple("usage", "账号与用量", "账号 配额 额度 模型 电脑 订阅 API Key"),
+        Triple("devices", "设备名称", "电脑 重命名 别名 主机名"),
         Triple("service", "工作台标识与版本", "工作台 标记 名称 颜色 Claude Code 版本 终端"),
         Triple("access", "访问管理", "安全 登录 二次验证"),
         Triple("notifications", "通知中心", "通知 未读 提醒"),
@@ -487,6 +490,7 @@ private class SettingsLineHeight(private val height: Int) : LineHeightSpan {
     }
     SSection("连接与管理") {
         SRow("连接设置", icon = "link-2", accessibilityLabel = "打开连接设置", onClick = { onNavigate("connection") })
+        SRow("设备名称", icon = "monitor", onClick = { onNavigate("devices") })
         SRow("工作台标识与版本", icon = "settings", onClick = { onNavigate("service") })
         SRow("账号与用量", icon = "chart-column", onClick = { onNavigate("usage") })
         SRow("访问管理", icon = "shield-check", last = true, onClick = { onNavigate("access") })
@@ -820,7 +824,7 @@ private fun normalizedPin(raw: String): String {
 private val helpTopics = mapOf(
     "连接工作台" to listOf(
         "如何使用服务地址直连？" to "在连接设置填写管理员提供的 WSS 地址和服务凭据。使用自签证书时，还要填写从管理员处取得的 SHA-256 证书指纹。",
-        "连接失败或凭据失效怎么办？" to "核对服务地址、端口和 /ws 路径。凭据变更后，在连接设置填写新凭据并重新连接。当前源码构建使用协议 36，适配上游 v0.3.30。",
+        "连接失败或凭据失效怎么办？" to "核对服务地址、端口和 /ws 路径。凭据变更后，在连接设置填写新凭据并重新连接。当前源码构建使用协议 $PROTOCOL_VERSION，适配上游 v0.3.33。",
         "自签证书的指纹在哪里填写？" to "在连接设置填写服务入口的叶证书指纹。反向代理场景填写代理对外提供的证书指纹。证书更换后，从管理员处取得新指纹。点击「忘记此地址」会清除该主机和端口的指纹。",
     ),
     "项目与会话" to listOf(

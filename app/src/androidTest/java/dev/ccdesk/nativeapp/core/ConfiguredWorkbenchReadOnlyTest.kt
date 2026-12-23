@@ -115,7 +115,7 @@ class ConfiguredWorkbenchReadOnlyTest {
                         val frame = runCatching { JSONObject(text) }.getOrNull()
                         val type = frame?.optString("type")
                         val permitted = frame != null && when (type) {
-                            "auth" -> frame.optInt("protocolVersion") == 36 && !frame.optBoolean("tunnel", true)
+                            "auth" -> frame.optInt("protocolVersion") == 38 && !frame.optBoolean("tunnel", true)
                             "device" -> frame.optString("id") == identity
                             "session.subscribe", "session.history", "session.status" -> frame.optString("sessionId") in existingSessions
                             "session.history.next", "session.history.cancel" -> true
@@ -162,7 +162,7 @@ class ConfiguredWorkbenchReadOnlyTest {
                 repository.state.first { it.status == "online" || it.status == "offline" || it.status == "setup" }
             }
             if (connected.status != "online") stop(if (protocolMismatch()) "protocolMismatch" else "offline")
-            if (readyProtocol.get() != 36) stop("protocolMismatch")
+            if (readyProtocol.get() != 38) stop("protocolMismatch")
             report.put("status", "online").put("sessionCount", connected.sessions.size)
             save()
 
@@ -225,7 +225,7 @@ class ConfiguredWorkbenchReadOnlyTest {
                 stage == "connection" || repository.state.value.status == "offline" -> "offline"
                 else -> "failed"
             }
-            failure = "Configured protocol 36 read-only verification did not pass ($status)."
+            failure = "Configured protocol 38 read-only verification did not pass ($status)."
             report.put("status", status).put("failedStage", stage)
             save()
         } finally {
@@ -242,7 +242,7 @@ class ConfiguredWorkbenchReadOnlyTest {
                 report.put("cleanupComplete", clean)
                 if (!clean) {
                     report.put("status", "cleanupFailed")
-                    failure = "Configured protocol 36 read-only verification cleanup did not complete."
+                    failure = "Configured protocol 38 read-only verification cleanup did not complete."
                 }
                 timings.finish()
                 save()
@@ -322,6 +322,7 @@ class ConfiguredWorkbenchReadOnlyTest {
         private val incomingTypes = ConcurrentHashMap<String, AtomicInteger>()
         private val malformedIncoming = AtomicInteger(); private val unknownIncoming = AtomicInteger()
         private val knownIncomingTypes = setOf("ready", "devices", "response", "connection.error",
+            "subagent.list", "subagent.page", "subagent.updated",
             "session.snapshot", "session.queue", "session.history.part", "session.event", "session.fragment", "session.updated", "session.deleted",
             "identity.state", "claude.versions", "account.state", "web.settings.state", "usage.summary", "usage.page", "projects", "quota", "plugins")
         fun recordIncoming(type: String?) {

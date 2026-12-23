@@ -1,15 +1,16 @@
 # App 更新与版本发布
 
-**当前版本为 [v1.0.9](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.9)**，使用协议 36，配套 cc-desk-tunnel v0.3.30。 [下载 APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/CCtunnel-1.0.9.apk) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/SHA256SUMS.txt) · [协议与验证记录](protocol-36.md)
+**当前版本为 [v1.0.10](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.10)**，使用协议 38，配套 cc-desk-tunnel v0.3.33。 [下载 APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/CCtunnel-1.0.10.apk) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/SHA256SUMS.txt) · [协议与验证记录](protocol-38.md)
 
-| 当前安装 | 升级到 1.0.9 |
+| 当前安装 | 升级到 1.0.10 |
 | --- | --- |
 | 未安装 | 下载、核对校验值后安装，最低支持 Android 7.0 |
+| v1.0.9 官方附件 | 可在「设置 → App 更新」检查并打开下载链接，也可手动下载覆盖安装 |
 | v1.0.7-native、v1.0.8-native 官方附件 | 手动下载后可用同一张签名证书覆盖安装。两个旧版本只查找不带版本号的附件 |
 | v1.0.6-native 及更早公开版 | 签名不同，无法直接覆盖。卸载会清除手机本地的连接信息、偏好与通知，请先确认有可用的地址、服务凭据和必要的证书指纹 |
 | 自行编译的 APK | 先核对本机安装包的签名和版本号 |
 
-1.0.9 是经 R8 优化的 Release 构建，versionCode 为 15，沿用 v1.0.7-native 和 v1.0.8-native 的调试签名证书。安装新 APK 不会升级工作台，请同步升级服务端和电脑客户端。旧版本记录见[协议 33](protocol-33.md)、[协议 29](protocol-29.md)、[协议 26](protocol-26.md)。
+1.0.10 是经 R8 优化的 Release 构建，versionCode 为 16，沿用 v1.0.7-native 至 v1.0.9 的调试签名证书。安装新 APK 不会升级工作台，请同步升级服务端和电脑客户端。旧版本记录见[协议 36](protocol-36.md)、[协议 33](protocol-33.md)、[协议 29](protocol-29.md)、[协议 26](protocol-26.md)。
 
 ## 在 App 中使用
 
@@ -24,15 +25,15 @@
 如果 GitHub APK 资产提供 SHA-256 `digest`，卡片会显示该值。它是发布资产的元数据，不代表 App 已读取并校验手机上的 APK。下载后可以自行将文件哈希与 Release 附件 `SHA256SUMS.txt` 核对，例如在 Windows 的 APK 所在目录运行：
 
 ```powershell
-Get-FileHash .\CCtunnel-1.0.9.apk -Algorithm SHA256
+Get-FileHash .\CCtunnel-1.0.10.apk -Algorithm SHA256
 ```
 
 覆盖安装要求包名与签名一致，版本号递增。请分别核对下载文件哈希和签名证书指纹。
 
 | 对象 | SHA-256 |
 | --- | --- |
-| `CCtunnel-1.0.9.apk` | `532cda0a898f8864e8ab3ed112da53787b7ed92bf23d9590c9daa88d3e3059e2` |
-| v1.0.7-native 至 v1.0.9 签名证书 | `d872bf30f4792c17a139752939380699d82a6a2c2cdbe53769719e1e9290582c` |
+| `CCtunnel-1.0.10.apk` | `e68c09559265c70ffa49e1c8f20ed77c13ff0033e6448914d5dc1ac0d636e61a` |
+| v1.0.7-native 至 v1.0.10 签名证书 | `d872bf30f4792c17a139752939380699d82a6a2c2cdbe53769719e1e9290582c` |
 | v1.0.6-native 公开包签名证书 | `eaac7685189a81114415665d17e1ce4e3e4fa1154ae1c03470ff430a192f025b` |
 
 ## 检查来源与版本规则
@@ -48,7 +49,7 @@ App 版本按 SemVer 比较，不按发布时间或字符串字典序判断：�
 1. 修改 [app/build.gradle.kts](../app/build.gradle.kts)：每次可覆盖安装的新构建都递增 `versionCode`；`versionName` 必须与准备发布的 `v` 前缀 tag 对应，例如 `versionName = "1.0.2-native"` 对应 `v1.0.2-native`。
 2. 正式版使用纯 `x.y.z`，例如 `1.0.2`；测试版使用合法 SemVer 预发布名称，并在 GitHub Release 勾选 **Set as a pre-release**。不要只在标题写“测试版”而漏设发布属性。
 3. 构建并验证目标 APK。签名时使用上一版的证书，使用 `apksigner verify --verbose --print-certs` 核对签名与指纹。在发布说明中写明构建类型、签名、变更、验证结果和待验证范围。
-4. 对最终签名包计算 SHA-256，生成 `SHA256SUMS.txt`。每行包含 64 位哈希、两个空格和文件名，例如 `CCtunnel-1.0.9.apk`。
+4. 对最终签名包计算 SHA-256，生成 `SHA256SUMS.txt`。每行包含 64 位哈希、两个空格和文件名，例如 `CCtunnel-1.0.10.apk`。
 5. 从已验证提交创建对应标签和 Release 草稿，上传带版本号的 APK 与 `SHA256SUMS.txt` 并填写发布说明。确认版本、渠道、文件长度和校验值后发布。
 6. 发布后检查匿名用户能打开 Release 并下载两个附件，核对下载文件哈希；再从较旧且具备更新检查功能的 App 手动检查，确认所选渠道、版本提示和下载链接正确。
 

@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Protocol 36 wire integration: real OkHttp/TLS, isolated preferences, no external service. */
+/** Protocol 38 wire integration: real OkHttp/TLS, isolated preferences, no external service. */
 @RunWith(AndroidJUnit4::class)
 class WorkbenchTlsHistoryTest {
     private class IsolatedContext(base: Context) : ContextWrapper(base) {
@@ -51,7 +51,7 @@ class WorkbenchTlsHistoryTest {
     }
 
     private class Peer(private val pauseFirstSubscription: Boolean = false) : Closeable {
-        private val certificate = HeldCertificate.Builder().commonName("Protocol 36 fixture")
+        private val certificate = HeldCertificate.Builder().commonName("Protocol 38 fixture")
             .addSubjectAlternativeName("127.0.0.1").build()
         private val server = MockWebServer()
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(certificate.certificate.encoded)
@@ -89,10 +89,10 @@ class WorkbenchTlsHistoryTest {
                     observed.update { it + Observed(connection, frame) }
                     when (frame.optString("type")) {
                         "auth" -> {
-                            if (frame.optInt("protocolVersion") != 36 || frame.optString("token") != token || frame.optBoolean("tunnel", true)) {
+                            if (frame.optInt("protocolVersion") != 38 || frame.optString("token") != token || frame.optBoolean("tunnel", true)) {
                                 webSocket.close(4001, "Fixture authentication rejected"); return
                             }
-                            send(webSocket, json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),
+                            send(webSocket, json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "fixture-server", "projects" to JSONArray(),
                                 "sessions" to JSONArray().put(session("one")).put(session("two"))))
                             send(webSocket, json("type" to "devices", "devices" to JSONArray().put(json("id" to "fixture-server", "server" to true, "ready" to true))))
                         }

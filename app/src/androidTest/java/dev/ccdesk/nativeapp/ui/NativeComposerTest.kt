@@ -9,6 +9,7 @@ import android.os.Looper
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -59,6 +60,31 @@ class NativeComposerTest {
         }
         val activities=ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
         return activities.firstNotNullOfOrNull{find(it.window.decorView)}?:error("Native editor missing")
+    }
+
+    @Test fun upArrowTakesBackOnlyOnceAndLeavesANonemptyEditorAlone() {
+        var withdrawals = 0
+        compose.setContent {
+            DeskTheme {
+                var value by remember { mutableStateOf("") }
+                NativeComposer(value, { value = it }, label, true, onTakeBack = { withdrawals++ })
+            }
+        }
+        compose.runOnIdle {
+            val editor = nativeEditor()
+            editor.requestFocus()
+            fun up(action: Int, repeat: Int = 0) =
+                editor.dispatchKeyEvent(KeyEvent(0, 0, action, KeyEvent.KEYCODE_DPAD_UP, repeat))
+            assertTrue(up(KeyEvent.ACTION_DOWN))
+            assertTrue(up(KeyEvent.ACTION_DOWN, 1))
+            assertTrue(up(KeyEvent.ACTION_UP))
+            assertEquals(1, withdrawals)
+            editor.setText("草稿")
+            up(KeyEvent.ACTION_DOWN)
+            up(KeyEvent.ACTION_UP)
+            assertEquals("草稿", editor.text.toString())
+            assertEquals(1, withdrawals)
+        }
     }
 
     @Test fun lengthLimitTruncatesInsertionWithoutAnInvalidSelection(){
@@ -230,7 +256,7 @@ class NativeComposerTest {
 
         override suspend fun socket(endpoint:String,observer:SocketObserver):SocketConnection {
             fun frame(value:JSONObject){main.post{observer.message(value.toString())}}
-            main.post{observer.opened();frame(json("type" to "ready","protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(),"sessions" to JSONArray().put(session())));frame(json("type" to "devices","devices" to JSONArray().put(json("id" to "server","server" to true,"ready" to true))))}
+            main.post{observer.opened();frame(json("type" to "ready","protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(),"sessions" to JSONArray().put(session())));frame(json("type" to "devices","devices" to JSONArray().put(json("id" to "server","server" to true,"ready" to true))))}
             return object:SocketConnection{
                 override fun send(text:String):Boolean {val request=JSONObject(text);sent+=request;val id=request.optString("requestId");if(id.isNotEmpty()){if(request.optString("type")=="session.subscribe"){frame(json("type" to "session.snapshot","requestId" to id,"session" to session(),"mode" to "replace","events" to JSONArray(),"hasEarlier" to false));frame(json("type" to "session.queue", "sessionId" to request.getString("sessionId"), "queue" to json("paused" to false, "items" to JSONArray())))}
                     frame(json("type" to "response","requestId" to id,"ok" to true))};return true}

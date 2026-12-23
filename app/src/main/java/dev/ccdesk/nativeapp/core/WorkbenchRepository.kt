@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
-const val PROTOCOL_VERSION = 36
+const val PROTOCOL_VERSION = 38
 private val historyCommands = setOf("session.subscribe", "session.history")
 private val allowed = setOf("server.session.create","session.subscribe","session.history","session.status","session.stats",
     "session.rename","session.delete","session.configure","session.compact","message.send","run.cancel","run.continue",
@@ -33,6 +33,7 @@ private val allowed = setOf("server.session.create","session.subscribe","session
     "compaction.get","web.settings.get","web.settings.update","web.sessions.revoke","web.totp.setup","web.totp.enable","web.totp.disable",
     "session.create","session.move","project.rename","project.remove","presence","terminal.close","terminal.send",
     "approval.hold","session.mute","bg.log","bg.stop",
+    "message.withdraw","device.rename","project.order","subagent.list","subagent.history",
     "queue.add","queue.remove","queue.move","queue.send","queue.resume",
     "project.memory.link","project.memory.unlink","session.memory","identity.update",
     "account.use","account.apiKey","account.apiKey.remove",
@@ -66,6 +67,25 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     private var retryCount = 0
     private var retryOnForeground = true
     private var openSession: String? = null
+    // Only the selected parent receives live child summaries. Keep newer updates
+    // even if a list request is still walking a multi-page snapshot.
+    private var agentUpdates: MutableMap<String, Subagent>? = null
+
+    internal suspend fun refreshSubagents(id: String) = withContext(dispatcher) {
+        check(id == current.selectedId) { "主会话已切换。" }
+        val updates = linkedMapOf<String, Subagent>()
+        agentUpdates = updates
+        try {
+            val agents = subagentList(id).associateByTo(linkedMapOf()) { it.agentId }
+            if (agentUpdates === updates && current.selectedId == id) {
+                agents.putAll(updates)
+                patch { it.copy(subagents = agents.values.toList()) }
+            }
+        } finally {
+            if (agentUpdates === updates) agentUpdates = null
+        }
+    }
+
     private var active = true
     private var visibleSession: String? = null
     private var reportedSession: String? = null
@@ -110,6 +130,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     private fun message(error: Throwable) = error.message ?: "连接失败，请检查网络和工作台地址。"
     private fun stop(): Long {
         reportedSession = null
+        agentUpdates = null
         generation++
         retry?.cancel(); retry = null; handshake?.cancel(); handshake = null
         val old = socket; socket = null; openSession = null; old?.close()
@@ -123,7 +144,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         }
         subscription = null; catalogReads.clear(); catalogAttempts.clear()
         historyOwners.clear()
-        patch { it.copy(queue = null, claudeVersions = null, modelCatalogLoading = emptySet(), histories = it.histories.mapValues { (_, h) -> h.copy(loading = false,fragments = emptyList()) }) }
+        patch { it.copy(connectionId = null, subagents = emptyList(), queue = null, claudeVersions = null, modelCatalogLoading = emptySet(), histories = it.histories.mapValues { (_, h) -> h.copy(loading = false,fragments = emptyList()) }) }
         return generation
     }
     suspend fun start() = withContext(dispatcher) {
@@ -191,7 +212,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         if (preferenceLoaded) return
         val prefs = transport.readPreferences(endpoint)
         if (ticket != generation) return
-        preferenceLoaded = true; patch { it.copy(pins = prefs.pins,notices = prefs.notices) }
+        preferenceLoaded = true; patch { it.copy(pins = prefs.pins,notices = prefs.notices, projectPins = prefs.projectPins) }
     }
     private suspend fun openService(endpoint: String, ticket: Long) {
         val token = transport.credential(endpoint)
@@ -268,8 +289,10 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     private suspend fun sendCommand(type: String, fields: JSONObject, id: String): JSONObject {
         require(type in allowed) { "工作台不支持此操作。" }
         val frame = JSONObject(fields.toString()).put("type",type).put("requestId",id).toString()
-        if (type == "approval.reply" && fields.has("plan")) {
-            require(frame.toByteArray(Charsets.UTF_8).size <= 256 * 1024) { "计划内容过长，请缩短后重试。" }
+        if ((type == "approval.reply" && fields.has("plan")) || type == "project.order") {
+            require(frame.toByteArray(Charsets.UTF_8).size <= 256 * 1024) {
+                if (type == "project.order") "项目路径总长超出限制。" else "计划内容过长，请缩短后重试。"
+            }
         }
         val connection = socket
         check(connection != null && current.status == "online") { "请等待工作台连接后重试。" }
@@ -410,6 +433,23 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
     }
     private fun receive(frame: JSONObject, replay: Boolean = false) {
         val waiter = pending[frame.optString("requestId")]
+        if (frame.optString("type") == "subagent.updated") {
+            val sessionId = frame.opt("sessionId") as? String ?: return
+            if (sessionId != current.selectedId) return
+            val agent = runCatching { Subagent.from(frame.getJSONObject("agent")) }.getOrNull() ?: return
+            agentUpdates?.put(agent.agentId, agent)
+            patch { state ->
+                val entries = state.subagents.associateByTo(linkedMapOf()) { it.agentId }
+                entries[agent.agentId] = agent
+                state.copy(subagents = entries.values.toList())
+            }
+            return
+        }
+        if (frame.optString("type") == "subagent.list" || frame.optString("type") == "subagent.page") {
+            val expected = if (frame.optString("type") == "subagent.page") "subagent.history" else "subagent.list"
+            if (waiter?.type == expected) waiter.frame = frame
+            return
+        }
         if (frame.optString("type") == "session.history.part") { historyPart(frame); return }
         if (!replay) {
             val sessionId = when (frame.optString("type")) {
@@ -495,6 +535,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                 val selected = current.selectedId?.takeIf { it in sessionIds }
                 patch { it.copy(status = "online", authenticated = true, error = null,
                     devices = emptyList(), serverDeviceId = frame.getString("serverDeviceId"),
+                    connectionId = frame.getString("connectionId"), subagents = emptyList(),
                     adapter = frame.getString("adapter"), account = null, queue = null,
                     identity = frame.optJSONObject("identity")?.let(ServiceIdentity::from), claudeVersions = null,
                     version = frame.getString("version"), defaultModel = frame.stringOrNull("model"),
@@ -546,7 +587,9 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
                 pending.entries.filter { it.value.type in historyCommands && it.value.sessionId == id }.toList().forEach { (requestId, reading) -> failHistory(requestId,reading,IllegalStateException("这个会话已不存在。")) }
                 needsReload.remove(id); historyOwners.remove(id)
                 if (openSession == id) openSession = null
-                patch { it.copy(queue = it.queue?.takeUnless { q -> q.sessionId == id }, sessions = it.sessions.filter { s -> s.id != id },histories = it.histories - id,selectedId = it.selectedId.takeUnless { selected -> selected == id },pins = it.pins - id,notices = it.notices.filter { n -> n.sessionId != id }) }; savePreferences()
+                if (current.selectedId == id) agentUpdates = null
+                patch { it.copy(subagents = if (it.selectedId == id) emptyList() else it.subagents,
+                    queue = it.queue?.takeUnless { q -> q.sessionId == id }, sessions = it.sessions.filter { s -> s.id != id },histories = it.histories - id,selectedId = it.selectedId.takeUnless { selected -> selected == id },pins = it.pins - id,notices = it.notices.filter { n -> n.sessionId != id }) }; savePreferences()
             }
             "session.snapshot" -> {
                 val session = Session.from(frame.getJSONObject("session"))
@@ -589,7 +632,9 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         check(current.sessions.any { it.id == id }) { "这个会话已不存在。" }
         val alreadyOpen = current.selectedId == id && openSession == id && current.histories[id]?.loadError == null
         cancelHistoryReads(keepSession = id)
-        patch { it.copy(selectedId = id, queue = it.queue?.takeIf { q -> q.sessionId == id }) }
+        if (current.selectedId != id) agentUpdates = null
+        patch { it.copy(selectedId = id, subagents = if (it.selectedId == id) it.subagents else emptyList(),
+            queue = it.queue?.takeIf { q -> q.sessionId == id }) }
         if (current.status != "online") return@withContext
         subscription?.takeIf { it.sessionId == id }?.let { it.task.await(); return@withContext }
         if (alreadyOpen) return@withContext
@@ -627,7 +672,7 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         read.start()
         read.await()
     }
-    fun newDraft() { scope.launch { cancelHistoryReads(); subscription?.task?.cancel(); subscription = null; openSession = null; patch { it.copy(selectedId = null, queue = null) } } }
+    fun newDraft() { scope.launch { cancelHistoryReads(); subscription?.task?.cancel(); subscription = null; openSession = null; agentUpdates = null; patch { it.copy(selectedId = null, queue = null, subagents = emptyList()) } } }
     suspend fun createSession(title: String = "新会话", requestId: String = UUID.randomUUID().toString(), onCreated: ((String) -> Unit)? = null): String = withContext(dispatcher) {
         val result = sendCommand("server.session.create",json("title" to title).apply { if (title == "新会话") put("autoTitle", true) },requestId)
         val id = result.stringOrNull("sessionId") ?: error("服务端没有返回新会话。")
@@ -691,8 +736,27 @@ class WorkbenchRepository(private val transport: WorkbenchTransport, private val
         }
     }
 
+    internal suspend fun orderProjects(original: List<Project>, ordered: List<Project>) = withContext(dispatcher) {
+        val deviceId = original.first().device.id
+        check(current.orderedProjects(deviceId) == original) { "项目顺序已变化，请重新排序。" }
+        command("project.order", current.orderFields(deviceId, ordered))
+    }
+
+    internal suspend fun toggleProjectPin(project: Project) = withContext(dispatcher) {
+        check(project in current.projects) { "项目已变化，请重新选择。" }
+        val deviceId = project.device.id
+        val pins = current.projectPins.let { if (project.root in it) it - project.root else it + project.root }
+        val ordered = current.orderedProjects(deviceId, pins)
+        val ticket = generation
+        command("project.order", current.orderFields(deviceId, ordered, pins))
+        if (ticket == generation) {
+            patch { it.copy(projectPins = pins) }
+            savePreferences()
+        }
+    }
+
     private fun savePreferences() {
-        val endpoint = current.endpoint; val prefs = Preferences(current.pins,current.notices); val previous = writes
+        val endpoint = current.endpoint; val prefs = Preferences(current.pins,current.notices,current.projectPins); val previous = writes
         writes = persistenceScope.launch { previous?.join(); try { transport.writePreferences(endpoint,prefs) } catch (_: Exception) { if (!disposed && current.endpoint == endpoint) patch { it.copy(error = "本机偏好暂时无法保存。") } } }
     }
     fun togglePin(id: String) { scope.launch { if (current.sessions.any { it.id == id }) { patch { it.copy(pins = if (id in it.pins) it.pins - id else it.pins + id) }; savePreferences() } } }

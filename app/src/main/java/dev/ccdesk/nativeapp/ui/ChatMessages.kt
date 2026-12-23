@@ -93,7 +93,7 @@ import java.net.URI
 import java.nio.ByteBuffer
 import kotlinx.coroutines.delay
 
-private val deliveryLabels=mapOf("queued" to "已排队","submitted" to "已提交","received" to "已送达","not_sent" to "未发送","unconfirmed" to "送达状态未知")
+private val deliveryLabels=mapOf("queued" to "已排队","submitted" to "已提交","received" to "已送达","not_sent" to "未发送","unconfirmed" to "未确认 · 请核对后再发")
 @Composable fun ChatTranscriptRow(row:ChatRow,active:Boolean,disabled:Boolean,current:Boolean,modifier:Modifier=Modifier,onHeightChange:()->Unit={},showActions:Boolean=false,actionText:String=row.content,planMode:String?=null,send:(String,JSONObject)->Unit){
     val c=LocalDeskColors.current
     Column((if(current)modifier.fillMaxWidth().border(1.dp,c.foreground,RoundedCornerShape(12.dp)).background(c.muted,RoundedCornerShape(12.dp)).padding(9.dp)else modifier.fillMaxWidth()).onSizeChanged{onHeightChange()}){
@@ -303,6 +303,7 @@ internal class ReplyMenuPositionProvider(
             if(tool.elapsed>0)DeskText("· ${tool.elapsed.toString().removeSuffix(".0")}s",size=12,color=c.mutedForeground)
             DeskChevron(open,size=16.dp)
         }
+        AgentToolLink(tool)
         Column{
             DeskExpandable(open){Column(Modifier.padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 if(tool.target.isNotEmpty())DeskText(tool.target,size=12,color=c.mutedForeground)

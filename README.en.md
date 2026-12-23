@@ -13,11 +13,11 @@
 <p>
   <strong>A native Android client for your CC workbench</strong><br />
   Connect to your workbench, follow conversations and tools, and manage sessions from Android.<br />
-  <sub>Kotlin · Jetpack Compose · Workbench source protocol 36</sub>
+  <sub>Kotlin · Jetpack Compose · Workbench source protocol 38</sub>
 </p>
 
 <p>
-  <a href="https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/CCtunnel-1.0.9.apk"><img src="https://img.shields.io/badge/APK-1.0.9-16a34a?style=for-the-badge" alt="Download the CCtunnel 1.0.9 APK" /></a>
+  <a href="https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/CCtunnel-1.0.10.apk"><img src="https://img.shields.io/badge/APK-1.0.10-16a34a?style=for-the-badge" alt="Download the CCtunnel 1.0.10 APK" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Setup-VPS%20to%20Android-2563eb?style=for-the-badge" alt="Set up the server, desktop and phone" /></a>
   <a href="#verification"><img src="https://img.shields.io/badge/Verification-Tests%20%26%20Audit-0f766e?style=for-the-badge" alt="Tests and audit" /></a>
   <a href="https://github.com/sun168567/cc-desk-tunnel"><img src="https://img.shields.io/badge/Origin-cc--desk--tunnel-475569?style=for-the-badge" alt="Upstream project" /></a>
@@ -25,23 +25,25 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Release-1.0.9-2563eb?style=flat-square" alt="Release 1.0.9" />
+  <img src="https://img.shields.io/badge/Release-1.0.10-2563eb?style=flat-square" alt="Release 1.0.10" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7f52ff?style=flat-square" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285f4?style=flat-square" alt="Jetpack Compose" />
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square" alt="Android 7.0 and later" />
   <img src="https://img.shields.io/badge/Target%20SDK-36-475569?style=flat-square" alt="Target SDK 36" />
-  <img src="https://img.shields.io/badge/Protocol-36-c76649?style=flat-square" alt="Workbench protocol 36" />
+  <img src="https://img.shields.io/badge/Protocol-38-c76649?style=flat-square" alt="Workbench protocol 38" />
 </p>
 
 > Connect to and operate your workbench on Android with Kotlin and Jetpack Compose.
 
 </div>
 
-**Compatibility.** Android 1.0.9 (versionCode 15) uses protocol 36 with upstream v0.3.30. [Protocol notes](./docs/protocol-36.md)
+**Compatibility.** Android 1.0.10 (versionCode 16) uses protocol 38 with upstream v0.3.33. [Protocol notes](./docs/protocol-38.md)
 
-This release build uses the same debug signing certificate as v1.0.7-native and v1.0.8-native. Install the APK manually over either of those builds. The certificate differs from v1.0.6-native and earlier public APKs. [Release notes](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.9) · [Checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/SHA256SUMS.txt)
+This release uses the same debug signing certificate as v1.0.7-native through v1.0.9. Check for updates in Settings on v1.0.9. Download the APK manually for v1.0.7-native and v1.0.8-native. The certificate differs from v1.0.6-native and earlier public APKs. [Release notes](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.10) · [Checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/SHA256SUMS.txt)
 
-Use the full `wss://host[:port]/ws` address and service credential. Upgrade the server and desktop client together to v0.3.30.
+Use the full `wss://host[:port]/ws` address and service credential. Upgrade the server, desktop client and any standalone `ccdt` installation to v0.3.33 together. Read the [upstream notice](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.33) before updating. The effect of the new Claude Code version on accounts is still uncertain. If you defer, keep your current matching Android and workbench versions together.
+
+**Can I also use a mobile browser?** Enable Web access in the desktop client's browser settings, open the displayed HTTPS address on your phone, and sign in with your service credential and a one-time code if enabled. Add the page to your home screen from the browser menu. See [upstream mobile instructions](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/docs/server-web.md#手机应用). This native Android APK connects directly over WSS with Web access turned off or on.
 
 First, a big thank-you to [sun168567](https://github.com/sun168567) and everyone contributing to [cc-desk-tunnel](https://github.com/sun168567/cc-desk-tunnel) for building something so useful and sharing it as open source. This Android version builds on their work, with a simple aim: let you pick up your phone and keep going when you're away from your computer. If you find it useful, consider giving the upstream project a star and showing its creators some support!
 
@@ -71,13 +73,13 @@ flowchart LR
 
 To work on a **computer project**, create its session in the desktop client, then open it under the corresponding computer in the phone sidebar's **远程控制** (Remote control) page. The computer must remain powered on, online and connected through the desktop client. The phone can use a different network. An ordinary session **created directly on the phone runs in the server container**; it does not automatically use the computer's project or upload phone files.
 
-Upstream supplies the server and desktop execution channel; this repository supplies the native Android interface. VPS hosting and model usage are separate costs. See the [upstream architecture](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/docs/architecture.md).
+Upstream supplies the server and desktop execution channel; this repository supplies the native Android interface. VPS hosting and model usage are separate costs. See the [upstream architecture](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/docs/architecture.md).
 
 This repository contains a standalone Android project. Its UI, networking, Markdown and code rendering run natively, without React Native, Expo, Hermes, Metro, a JavaScript business runtime or a WebView-hosted interface. Building and running the client does not require Node.js.
 
 See [verification](#verification) for the checked scope, test commands and scenarios awaiting validation.
 
-Use an accessible workbench server and its service credential. The current source build targets protocol 36. The app currently uses a Chinese interface.
+Use an accessible workbench server and its service credential. The current source build targets protocol 38. The app currently uses a Chinese interface.
 
 ## Historical App Screenshots
 
@@ -114,6 +116,9 @@ The table describes the native implementation. Server capabilities and permissio
 | Conversation | Long press Send to queue a message during a run. Reorder, send now, withdraw to a draft, remove, resume or queue compaction |
 | Find in conversation | Search messages, replies, thinking, tool inputs and outputs with case, whole-word and RE2 filters. Search can load earlier pages |
 | Project memory | Inspect groups, share or separate memory across computers, and choose the memory source for a single session |
+| Mid-run messages | Give more instructions while Claude works, take unread messages back into the editor or move supported tasks to the background |
+| Subagents | Check progress, tools and replies from a session, background task or sidebar. Search read-only history and return to the parent for approvals |
+| Computers and projects | Name a computer and search by its original hostname. Pin projects locally and use drag or arrows to sync a computer’s project order across clients |
 | Account and usage | Switch between an Anthropic API key and a subscription, and view usage and estimated costs by computer and model |
 | Service identity and versions | Change the name, color and mark. Select Claude Code versions for chat and terminals separately |
 | Content rendering | Native Markdown, syntax-highlighted code, tables, links and images; reply copying, text selection and system sharing, plus individual code-block copying |
@@ -124,13 +129,13 @@ The table describes the native implementation. Server capabilities and permissio
 | Android behavior | Light/dark themes, native multiline editor, keyboard avoidance, scrolling, gestures, disabled and read-only states |
 | Recovery and local state | Retain loaded history during temporary disconnection, recover by durable event cursor, persist service-scoped preferences and protect credentials with Android Keystore |
 
-**App updates**  Install 1.0.9 manually. Starting with this build, the update checker accepts only `CCtunnel-<version>.apk` with the version in the release tag. Settings include automatic checks and a prerelease channel. Downloads open in the system browser. See [App updates and release maintenance (Chinese)](./docs/app-updates.md).
+**App updates**  Starting with v1.0.9, the update checker accepts only `CCtunnel-<version>.apk` with the version in the release tag. Settings include automatic checks and a prerelease channel. Downloads open in the system browser. See [App updates and release maintenance (Chinese)](./docs/app-updates.md).
 
 ## Quick Start
 
 This walkthrough uses an **Ubuntu 24.04 LTS x86_64 VPS, Windows 10/11 x64 computer and Android 7.0+ phone**. Already have a working server and connected desktop? Start with step 6. A more detailed [Chinese walkthrough](./README.md#快速开始) includes per-step success checks.
 
-**Tutorial baseline:** upstream [v0.3.30](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.30) and the **1.0.9 source build**, using **protocol 36**. Follow the upstream release instructions when upgrading an existing deployment.
+**Tutorial baseline:** upstream [v0.3.33](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.33) and the **1.0.10 source build**, using **protocol 38**. Follow the upstream release instructions when upgrading an existing deployment.
 
 ### 1. Get a VPS and prepare your devices
 
@@ -176,12 +181,12 @@ Continue when the daemon and Compose report versions and the test container exit
 
 ### 3. Deploy the upstream server
 
-On the VPS, use the [upstream deployment manual](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/deploy/README.md) and the pinned official installer:
+On the VPS, use the [upstream deployment manual](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/deploy/README.md) and the pinned official installer:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/sun168567/cc-desk-tunnel/v0.3.30/deploy/install.sh -o cc-desk-install.sh
+curl -fL https://raw.githubusercontent.com/sun168567/cc-desk-tunnel/v0.3.33/deploy/install.sh -o cc-desk-install.sh
 less cc-desk-install.sh
-sudo env CC_DESK_TUNNEL_VERSION=0.3.30 bash cc-desk-install.sh
+sudo env CC_DESK_TUNNEL_VERSION=0.3.33 bash cc-desk-install.sh
 ```
 
 Press `q` to leave `less` before running the last command. These are new-deployment instructions; do not downgrade an existing installation just to match the example.
@@ -190,7 +195,7 @@ In the wizard, confirm your public IP, select self-signed TLS for this direct-IP
 
 Save the final **WSS address**, **SHA-256 leaf-certificate fingerprint** and **service credential**. Example address: `wss://203.0.113.10:8787/ws`; replace the documentation IP with yours. Obtain the fingerprint from your own trusted SSH session.
 
-Allow **8787/TCP** through the provider's security group and check the host firewall. Retain the SSH port used for administration. Do not open every port, the obsolete port 7000, or inbound Windows ports. Docker-published ports may bypass UFW; see [upstream security boundaries](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/docs/deployment.md). In nginx mode expose 443 instead and retain a loopback-only backend.
+Allow **8787/TCP** through the provider's security group and check the host firewall. Retain the SSH port used for administration. Do not open every port, the obsolete port 7000, or inbound Windows ports. Docker-published ports may bypass UFW; see [upstream security boundaries](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/docs/deployment.md). In nginx mode expose 443 instead and retain a loopback-only backend.
 
 ```bash
 sudo cc-desk-tunnel status
@@ -203,14 +208,14 @@ Continue when the service is running and you have all three connection values. `
 
 On your project computer:
 
-1. Download `CC-Desk-Tunnel-Setup-0.3.30-x64.exe` and `SHA256SUMS` from the [upstream v0.3.30 release](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.30).
-2. Compare `Get-FileHash .\CC-Desk-Tunnel-Setup-0.3.30-x64.exe -Algorithm SHA256` with that release's checksum list, then install. The Windows installer includes PowerShell 7 and OpenSSH; see the [upstream desktop guide](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.30#图形客户端).
+1. Download `CC-Desk-Tunnel-Setup-0.3.33-x64.exe` and `SHA256SUMS` from the [upstream v0.3.33 release](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.33).
+2. Compare `Get-FileHash .\CC-Desk-Tunnel-Setup-0.3.33-x64.exe -Algorithm SHA256` with that release's checksum list, then install. The Windows installer includes PowerShell 7 and OpenSSH; see the [upstream desktop guide](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.33#图形客户端).
 3. Enter the server's WSS address, verified certificate fingerprint and service credential. For a publicly trusted CA certificate, normally leave the fingerprint empty.
 4. Wait until the workbench is connected and the computer's execution channel is ready. Windows connects outbound; router port forwarding is unnecessary.
 
 ### 5. Configure model access and create a computer session
 
-Use the desktop account page to complete your own supported official Claude login, following [upstream's account instructions](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.30#3-登录-claude). The account needs permission and available quota; credentials are stored on the server.
+Use the desktop account page to complete your own supported official Claude login, following [upstream's account instructions](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.33#3-登录-claude). The account needs permission and available quota; credentials are stored on the server.
 
 For API billing, add an official Anthropic API key on the account page. Once connected, you can also manage the key and switch back to a subscription from **Settings → Account and usage** on Android. The workbench server stores the key. Use the service credential in the connection screen.
 
@@ -220,12 +225,12 @@ Keep the three credentials separate: **SSH key/password** manages the VPS; **ser
 
 ### 6. Install CCtunnel on Android
 
-Download the Android 7.0+ APK for the v0.3.30 service and verify its SHA-256 before installing. [Android APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/CCtunnel-1.0.9.apk) · [Checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/SHA256SUMS.txt)
+Download the Android 7.0+ APK for the v0.3.33 service and verify its SHA-256 before installing. [Android APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/CCtunnel-1.0.10.apk) · [Checksums](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/SHA256SUMS.txt)
 
-With USB debugging enabled, run `adb install -r .\CCtunnel-1.0.9.apk` to install or upgrade a matching v1.0.7-native or v1.0.8-native installation.
+With USB debugging enabled, run `adb install -r .\CCtunnel-1.0.10.apk` to install or upgrade a matching v1.0.7-native, v1.0.8-native or v1.0.9 installation.
 
 ```text
-532cda0a898f8864e8ab3ed112da53787b7ed92bf23d9590c9daa88d3e3059e2
+e68c09559265c70ffa49e1c8f20ed77c13ff0033e6448914d5dc1ac0d636e61a
 ```
 
 Public v1.0.6-native and earlier releases use a different signing certificate. Android blocks in-place updates from those builds to this APK.
@@ -271,9 +276,9 @@ A server-only session does not need the Windows computer online, but the server 
 | History loads but computer commands fail | Computer awake and online, desktop execution channel ready, correct session ownership |
 | New phone session cannot find a Windows path | Sidebar sessions run on the server. Open or create a session in that computer’s project from Remote Control. |
 | Connected but model requests fail | Model login, quota, provider configuration and outbound server connectivity |
-| Version mismatch | 1.0.9 requires protocol 36. Check that both the service and desktop client use v0.3.30. |
+| Version mismatch | 1.0.10 requires protocol 38. Check that both the service and desktop client use v0.3.33. |
 
-On the VPS use `sudo cc-desk-tunnel status`, `sudo cc-desk-tunnel logs` and `sudo cc-desk-tunnel summary`. Before upgrades or certificate changes, stop active work, back up and follow [upstream maintenance](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/deploy/README.md#运维). Backups contain secrets and history. Android APK updates are independent of upstream desktop/server updates.
+On the VPS use `sudo cc-desk-tunnel status`, `sudo cc-desk-tunnel logs` and `sudo cc-desk-tunnel summary`. Before upgrades or certificate changes, stop active work, back up and follow [upstream maintenance](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/deploy/README.md#运维). Backups contain secrets and history. Android APK updates are independent of upstream desktop/server updates.
 
 ## Build the Android App
 
@@ -316,7 +321,7 @@ After installation, return to step 7 above. No service URL, password or token is
 
 ## Verification
 
-See the [protocol 36 notes (Chinese)](./docs/protocol-36.md) for the current source build. The results below describe earlier public APKs.
+See the [protocol 38 notes (Chinese)](./docs/protocol-38.md) for the current source build. The results below describe earlier public APKs.
 
 ### Run the checks
 

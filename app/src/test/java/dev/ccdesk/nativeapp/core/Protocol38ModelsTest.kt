@@ -5,7 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-class Protocol36ModelsTest {
+class Protocol38ModelsTest {
     @Test fun projectsAndSessionOverridesUseDeviceAndNormalizedPath() {
         val memory = json("group" to "group", "overfull" to true, "manual" to true)
         val project = Project.from(json("path" to "C:/Work/Project/", "root" to "root",
@@ -66,5 +66,41 @@ class Protocol36ModelsTest {
         assertFalse(inactive.accountReady)
         assertFalse(inactive.usesApiKey)
         assertTrue(account.copy(account = json("loggedIn" to true)).accountReady)
+    }
+
+    @Test fun renamedDevicesKeepTheirHostAddressesAndOfflineSearchKeys() {
+        val device = Device.from(json("id" to "d", "name" to "工作机", "hostname" to "DESKTOP-A",
+            "host" to "linux.ccdt", "ready" to true))
+        val p = Project(device, "/demo", "r")
+        val online = WorkbenchState(status = "online", devices = listOf(device), projects = listOf(p))
+        for (query in listOf("工作机", "desktop-a", "Linux.CCDT")) {
+            assertEquals(device, remoteComputers(online, query).single().device)
+        }
+        val offline = online.copy(devices = emptyList(), projects = listOf(p.copy(device = device.copy(host = null))))
+        assertEquals(RemoteComputerStatus.OFFLINE, remoteComputers(offline, "desktop").single().status)
+    }
+
+    @Test fun projectOrderMustStayWithinOneCompleteDeviceAndItsPinGroups() {
+        val device = Device("desktop")
+        val a = Project(device, "/a", "a")
+        val b = Project(device, "/b", "b")
+        val other = Project(Device("other"), "/b", "c")
+        val state = WorkbenchState(projects = listOf(a, b, other), projectPins = listOf(b.root))
+        assertEquals(listOf(b, a), state.orderedProjects("desktop"))
+        for (invalid in listOf(listOf(b), listOf(b, b), listOf(a, b), listOf(b, other))) {
+            assertTrue(runCatching { state.orderFields("desktop", invalid) }.isFailure)
+        }
+        assertTrue(runCatching { state.copy(serverDeviceId = "desktop").orderFields("desktop", listOf(b, a)) }.isFailure)
+        val fields = state.orderFields("desktop", listOf(b, a))
+        assertEquals("desktop", fields.getString("deviceId"))
+        assertEquals(listOf("/b", "/a"), fields.getJSONArray("paths").strings())
+    }
+
+    @Test fun currentModelAliasesUseTheVersionResolvedByTheWorkbench() {
+        val opus = ModelInfo("opus", "Opus", resolvedModel = "claude-opus-5-6")
+        val sonnet = ModelInfo("sonnet", "Sonnet", resolvedModel = "claude-sonnet-5-6")
+        val rows = listOf(opus, sonnet)
+        assertEquals("Opus 5.6", modelName(modelForChoice(rows, "opus")))
+        assertEquals("Sonnet 5.6", modelName(modelForChoice(rows, null, sonnet.resolvedModel)))
     }
 }

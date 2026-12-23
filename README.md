@@ -13,11 +13,11 @@
 <p>
   <strong>在 Android 上原生连接你的 CC 工作台</strong><br />
   连接工作台，查看对话与工具执行，管理会话和模型设置。<br />
-  <sub>Kotlin · Jetpack Compose · 源码协议 36</sub>
+  <sub>Kotlin · Jetpack Compose · 源码协议 38</sub>
 </p>
 
 <p>
-  <a href="https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/CCtunnel-1.0.9.apk"><img src="https://img.shields.io/badge/APK-1.0.9-16a34a?style=for-the-badge" alt="下载 CCtunnel 1.0.9 APK" /></a>
+  <a href="https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/CCtunnel-1.0.10.apk"><img src="https://img.shields.io/badge/APK-1.0.10-16a34a?style=for-the-badge" alt="下载 CCtunnel 1.0.10 APK" /></a>
   <a href="#快速开始"><img src="https://img.shields.io/badge/使用教程-从服务器到手机-2563eb?style=for-the-badge" alt="从零开始使用" /></a>
   <a href="#验证与验收"><img src="https://img.shields.io/badge/验证-测试与审计-0f766e?style=for-the-badge" alt="测试与审计" /></a>
   <a href="https://github.com/sun168567/cc-desk-tunnel"><img src="https://img.shields.io/badge/项目来源-cc--desk--tunnel-475569?style=for-the-badge" alt="上游项目" /></a>
@@ -25,23 +25,25 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/发布版-1.0.9-2563eb?style=flat-square" alt="发布版 1.0.9" />
+  <img src="https://img.shields.io/badge/发布版-1.0.10-2563eb?style=flat-square" alt="发布版 1.0.10" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7f52ff?style=flat-square" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285f4?style=flat-square" alt="Jetpack Compose" />
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square" alt="Android 7.0 及以上" />
   <img src="https://img.shields.io/badge/Target%20SDK-36-475569?style=flat-square" alt="目标 SDK 36" />
-  <img src="https://img.shields.io/badge/协议-36-c76649?style=flat-square" alt="工作台协议 36" />
+  <img src="https://img.shields.io/badge/协议-38-c76649?style=flat-square" alt="工作台协议 38" />
 </p>
 
 > 使用 Kotlin 与 Jetpack Compose，在 Android 上连接和操作你的工作台。
 
 </div>
 
-**版本兼容**　Android 1.0.9（versionCode 15）使用协议 36，适配上游 v0.3.30。[协议适配记录](./docs/protocol-36.md)
+**版本兼容**　Android 1.0.10（versionCode 16）使用协议 38，适配上游 v0.3.33。[协议适配记录](./docs/protocol-38.md)
 
-此 Release 构建沿用 v1.0.7-native 和 v1.0.8-native 的调试签名证书，可手动覆盖安装。v1.0.6-native 及更早公开包的签名不同，无法直接覆盖。[发布说明](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.9) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/SHA256SUMS.txt)
+本版沿用 v1.0.7-native 至 v1.0.9 的调试签名证书。v1.0.9 可在「设置 → App 更新」中检查新版，v1.0.7-native 和 v1.0.8-native 请手动下载覆盖安装。v1.0.6-native 及更早公开包的签名不同，无法直接覆盖。[发布说明](https://github.com/tuolola/cc-android-tunnel/releases/tag/v1.0.10) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/SHA256SUMS.txt)
 
-只支持完整的 `wss://主机[:端口]/ws` 地址与服务凭据。请将电脑客户端和服务端一起升级到 v0.3.30。
+只支持完整的 `wss://主机[:端口]/ws` 地址与服务凭据。请将电脑客户端、服务端和单独安装的 `ccdt` 一起升级到 v0.3.33。升级前请阅读[上游提醒](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.33)，新版 Claude Code 对账号的影响尚无充分观察数据。若决定暂缓，请保留当前能配套使用的手机和工作台版本。
+
+**手机也能用浏览器访问吗？** 可以。在电脑端「设置 → 浏览器访问」启用 Web，用手机打开显示的 HTTPS 地址，输入服务凭据和已启用的动态验证码，再从浏览器菜单添加到主屏幕。详见[上游手机应用说明](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/docs/server-web.md#手机应用)。本项目的原生 Android APK 直接使用 WSS，无需开启 Web。
 
 先感谢一下原作者 [sun168567](https://github.com/sun168567) 和 [cc-desk-tunnel](https://github.com/sun168567/cc-desk-tunnel) 的贡献者们，把这么实用的项目做出来，还愿意开源分享。有了上游的基础，才有了这个安卓版；这里做的事情，就是让大家离开电脑后，也能拿起手机接着用。原项目的功劳不能少，觉得好用的话，也欢迎去上游点个 Star，支持一下原作者！
 
@@ -74,13 +76,13 @@ flowchart LR
 - **操作电脑项目**：先在桌面客户端添加项目并建立会话，再从手机侧栏的“远程控制”按电脑打开它。电脑必须开机、联网，桌面客户端保持连接，执行通道就绪；手机和电脑不必在同一 Wi-Fi。
 - **操作服务器或电脑项目**：侧栏新建的普通会话运行于服务端容器。从「远程控制」可以打开电脑项目的会话，也可以在在线电脑的项目旁点加号新建。
 
-上游提供服务端和电脑执行能力，本仓库提供原生手机操作界面。你仍需准备自己的服务器和可用模型账号/API 凭据；VPS 费用与模型费用分别计算。更多原理见[上游架构说明](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/docs/architecture.md)。
+上游提供服务端和电脑执行能力，本仓库提供原生手机操作界面。你仍需准备自己的服务器和可用模型账号/API 凭据；VPS 费用与模型费用分别计算。更多原理见[上游架构说明](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/docs/architecture.md)。
 
 本仓库是独立 Android 工程。界面、网络、Markdown 和代码展示均采用原生实现，不依赖 React Native、Expo、Hermes、Metro、JavaScript 业务运行时，也不使用 WebView 承载界面。构建和运行客户端均不需要 Node.js。
 
 已验证范围、测试运行方式与待验证场景见[验证与验收](#验证与验收)。
 
-使用前请准备可访问的工作台服务及服务凭据。当前源码构建使用协议 36。App 使用中文界面。
+使用前请准备可访问的工作台服务及服务凭据。当前源码构建使用协议 38。App 使用中文界面。
 
 ## 历史界面实拍
 
@@ -116,6 +118,9 @@ flowchart LR
 | 远程控制 | 按电脑展示项目会话，搜索电脑或会话；保留离线电脑历史，按设备标识排除服务端与手机本机 |
 | 对话 | 回复中可长按发送键或点「排队发送」，支持调序、立即发送、撤回、删除、恢复和排队压缩 |
 | 对话查找 | 按消息、回复、思考、工具输入和输出查找，支持区分大小写、全字、RE2 正则和自动加载更早记录 |
+| 插话与撤回 | 运行中补充指示，可撤回尚未生效的消息。点「立即生效」可将当前支持的任务转入后台 |
+| 子代理 | 在主会话、后台任务或侧栏查看进度、工具和回复。支持只读查找、加载早期记录和返回主会话处理审批 |
+| 电脑与项目 | 给电脑起名，按原主机名查找。在「远程控制」中置顶项目、拖动排序或点箭头调整，同一电脑的项目顺序同步到其他客户端 |
 | 项目记忆 | 查看同组项目，关联或解除跨电脑共享，为单个会话选择记忆来源 |
 | 账号与用量 | 添加和切换 Anthropic API Key 与订阅，按电脑和模型查看用量与估算费用 |
 | 工作台标识与版本 | 编辑名称、颜色、标记，分别选择聊天和终端使用的 Claude Code 版本 |
@@ -127,13 +132,13 @@ flowchart LR
 | Android 体验 | 浅色与深色主题、原生多行输入框、键盘避让、滚动、手势、禁用与只读状态 |
 | 恢复与本地状态 | 临时断线时保留已加载历史，按持久事件游标恢复；保存服务范围内的偏好，通过 Android Keystore 保护凭据 |
 
-**App 更新**　首次更新到 1.0.9 需要手动下载。从本版开始，设置中的更新检查只识别与标签同版本的 `CCtunnel-<版本>.apk`。可选择自动检查和测试版渠道，下载在系统浏览器中完成。详见 [App 更新与版本发布](./docs/app-updates.md)。
+**App 更新**　从 v1.0.9 开始，设置中的更新检查只识别与标签同版本的 `CCtunnel-<版本>.apk`。可选择自动检查和测试版渠道，下载在系统浏览器中完成。详见 [App 更新与版本发布](./docs/app-updates.md)。
 
 ## 快速开始
 
 下面以 **Ubuntu 24.04 LTS x86_64 VPS + Windows 10/11 x64 电脑 + Android 7.0 及以上手机** 为例，从购买服务器到手机接着操作电脑项目。已有服务端和已连接的桌面客户端，可直接从[第 6 步](#第-6-步在手机上安装-cctunnel)开始。
 
-**教程基准：** 上游 [v0.3.30](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.30) 与 **1.0.9 源码构建**，使用**协议 36**。已有部署请按上游发布页的升级说明操作。
+**教程基准：** 上游 [v0.3.33](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.33) 与 **1.0.10 源码构建**，使用**协议 38**。已有部署请按上游发布页的升级说明操作。
 
 ### 第 1 步：准备 VPS、电脑和模型账号
 
@@ -191,12 +196,12 @@ sudo docker run --rm hello-world
 
 ### 第 3 步：在 VPS 部署 cc-desk-tunnel 服务端
 
-**操作位置：VPS SSH 终端。** 对照[上游部署手册](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/deploy/README.md)，下载固定版本的官方安装脚本，再执行：
+**操作位置：VPS SSH 终端。** 对照[上游部署手册](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/deploy/README.md)，下载固定版本的官方安装脚本，再执行：
 
 ```bash
-curl -fL https://raw.githubusercontent.com/sun168567/cc-desk-tunnel/v0.3.30/deploy/install.sh -o cc-desk-install.sh
+curl -fL https://raw.githubusercontent.com/sun168567/cc-desk-tunnel/v0.3.33/deploy/install.sh -o cc-desk-install.sh
 less cc-desk-install.sh
-sudo env CC_DESK_TUNNEL_VERSION=0.3.30 bash cc-desk-install.sh
+sudo env CC_DESK_TUNNEL_VERSION=0.3.33 bash cc-desk-install.sh
 ```
 
 `less` 用来查看脚本，按 `q` 退出后执行下一条。上面的命令适用于新部署；已有服务不要为套用教程降级，应先核对版本与备份。
@@ -219,7 +224,7 @@ sudo env CC_DESK_TUNNEL_VERSION=0.3.30 bash cc-desk-install.sh
 | SHA-256 证书指纹 | 64 位十六进制，可带冒号；从你自己的 SSH 终端复制 | 自签 TLS 的身份校验 |
 | 服务凭据 | 安装器生成的完整随机字符串 | 桌面与手机登录自己的工作台 |
 
-随后在云厂商安全组/防火墙放行 **8787/TCP**，并检查 VPS 自身防火墙；保留你当前用于管理服务器的 SSH 端口。只开放所需端口，不需要开放旧版的 7000，也不需要给 Windows 开入站端口。Docker 发布的端口可能绕过 UFW，来源限制应按[上游安全边界说明](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/docs/deployment.md)配置。nginx 模式改为公网 443，后端 8787 只在本机使用。
+随后在云厂商安全组/防火墙放行 **8787/TCP**，并检查 VPS 自身防火墙；保留你当前用于管理服务器的 SSH 端口。只开放所需端口，不需要开放旧版的 7000，也不需要给 Windows 开入站端口。Docker 发布的端口可能绕过 UFW，来源限制应按[上游安全边界说明](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/docs/deployment.md)配置。nginx 模式改为公网 443，后端 8787 只在本机使用。
 
 ```bash
 sudo cc-desk-tunnel status
@@ -234,8 +239,8 @@ sudo cc-desk-tunnel summary
 
 **操作位置：存放项目的 Windows 电脑。**
 
-1. 打开[上游 v0.3.30 发布页](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.30)，下载 `CC-Desk-Tunnel-Setup-0.3.30-x64.exe` 和 `SHA256SUMS`。这是电脑安装包，不是手机 APK。
-2. 用 PowerShell 的 `Get-FileHash .\CC-Desk-Tunnel-Setup-0.3.30-x64.exe -Algorithm SHA256` 与该发布页校验清单核对后安装。安装包自带所需的 PowerShell 7/OpenSSH；安装说明见[上游图形客户端](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.30#图形客户端)。
+1. 打开[上游 v0.3.33 发布页](https://github.com/sun168567/cc-desk-tunnel/releases/tag/v0.3.33)，下载 `CC-Desk-Tunnel-Setup-0.3.33-x64.exe` 和 `SHA256SUMS`。这是电脑安装包，不是手机 APK。
+2. 用 PowerShell 的 `Get-FileHash .\CC-Desk-Tunnel-Setup-0.3.33-x64.exe -Algorithm SHA256` 与该发布页校验清单核对后安装。安装包自带所需的 PowerShell 7/OpenSSH；安装说明见[上游图形客户端](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.33#图形客户端)。
 3. 启动桌面客户端，填写第 3 步的 **WSS 服务地址、证书指纹、服务凭据**，点击连接。自签证书必须填写已核实的指纹；可信 CA 域名证书通常将指纹留空。
 4. 等待工作台连接成功、电脑执行通道就绪，再进行下一步。
 
@@ -247,7 +252,7 @@ sudo cc-desk-tunnel summary
 
 模型认证方式在下面第 1、2 项中选择适合自己的一种，然后从第 3 项继续创建项目。
 
-1. 按[上游账号登录说明](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.30#3-登录-claude)，在桌面客户端的账号页完成你自己的官方 Claude 登录。只有账号本身具有可用权限/额度且使用方式符合提供方条款，模型请求才会成功；登录凭据保存在服务端。
+1. 按[上游账号登录说明](https://github.com/sun168567/cc-desk-tunnel/tree/v0.3.33#3-登录-claude)，在桌面客户端的账号页完成你自己的官方 Claude 登录。只有账号本身具有可用权限/额度且使用方式符合提供方条款，模型请求才会成功；登录凭据保存在服务端。
 2. 使用 Anthropic 官方 API Key 时，打开账号页添加密钥即可。手机连接后，在「设置 → 账号与用量」可添加、更换、删除密钥，或切换回订阅。密钥保存在工作台服务端。手机连接页的「服务凭据」只填写工作台连接凭据。
 3. 回到桌面客户端，添加一个本机项目文件夹，例如 `D:\Projects\hello-tunnel`，在这个项目中创建会话，命名为“手机联调”。
 4. 先发一条只读验证消息：`请列出当前项目根目录的文件，并告诉我命令执行在哪个目录，不要修改任何文件。`
@@ -261,12 +266,12 @@ sudo cc-desk-tunnel summary
 
 **操作位置：Android 手机；需要自行构建时在开发电脑操作。**
 
-下载适用于 v0.3.30 服务端的 Android 7.0+ 安装包，核对 SHA-256 后在手机安装。[Android APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/CCtunnel-1.0.9.apk) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.9/SHA256SUMS.txt)
+下载适用于 v0.3.33 服务端的 Android 7.0+ 安装包，核对 SHA-256 后在手机安装。[Android APK](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/CCtunnel-1.0.10.apk) · [校验文件](https://github.com/tuolola/cc-android-tunnel/releases/download/v1.0.10/SHA256SUMS.txt)
 
-使用 USB 调试时，可执行 `adb install -r .\CCtunnel-1.0.9.apk` 新装或覆盖同签名的 v1.0.7-native 或 v1.0.8-native。
+使用 USB 调试时，可执行 `adb install -r .\CCtunnel-1.0.10.apk` 新装或覆盖同签名的 v1.0.7-native、v1.0.8-native 或 v1.0.9。
 
 ```text
-532cda0a898f8864e8ab3ed112da53787b7ed92bf23d9590c9daa88d3e3059e2
+e68c09559265c70ffa49e1c8f20ed77c13ff0033e6448914d5dc1ac0d636e61a
 ```
 
 v1.0.6-native 及更早公开版使用另一张签名证书，Android 无法用此包覆盖安装。
@@ -320,9 +325,9 @@ v1.0.6-native 及更早公开版使用另一张签名证书，Android 无法用�
 | 手机能看历史，但电脑项目不能执行 | 电脑是否在线、未睡眠，上游桌面端和执行通道是否保持连接，会话是否属于那台电脑 |
 | 手机新会话里找不到 `D:\Projects` | 侧栏新建的是 Linux 服务端会话。请从「远程控制」打开电脑项目的会话，或点项目旁的加号新建 |
 | 已连接但模型不回复 | 在桌面账号页检查授权、额度及模型配置，并检查服务器到模型服务的网络；工作台连接成功不代表模型账号可用 |
-| 提示协议/版本不一致 | 1.0.9 只接受协议 36。核对服务端与电脑客户端是否均为上游 v0.3.30。 |
+| 提示协议/版本不一致 | 1.0.10 只接受协议 38。核对服务端与电脑客户端是否均为上游 v0.3.33。 |
 
-在 VPS 上可运行以下命令；详细操作见[上游运维手册](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.30/deploy/README.md#运维)：
+在 VPS 上可运行以下命令；详细操作见[上游运维手册](https://github.com/sun168567/cc-desk-tunnel/blob/v0.3.33/deploy/README.md#运维)：
 
 ```bash
 sudo cc-desk-tunnel status
@@ -373,7 +378,7 @@ macOS/Linux 使用 `./gradlew`。直接构建的 APK 位于 **`app/build/outputs
 
 ## 验证与验收
 
-当前源码构建的适配见[协议 36 适配记录](./docs/protocol-36.md)。下方是公开 APK 的历史验证结果。
+当前源码构建的适配见[协议 38 适配记录](./docs/protocol-38.md)。下方是公开 APK 的历史验证结果。
 
 ### 运行检查
 

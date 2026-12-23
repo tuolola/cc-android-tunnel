@@ -61,7 +61,7 @@ class ProtocolTest {
     private fun event(sequence: Long, text: String = "part", id: String = "s") = json("sessionId" to id,"runId" to "r","sequence" to sequence,"createdAt" to "2026-01-01T00:00:00Z","payload" to json("type" to "text.delta","messageId" to "m","text" to text))
     private fun ready(socket: FakeSocket, historyId: String? = "history-1") {
         socket.observer.opened()
-        socket.frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "sessions" to JSONArray().put(session()),
+        socket.frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "sessions" to JSONArray().put(session()),
             "historyId" to historyId, "projects" to JSONArray()))
     }
 
@@ -413,7 +413,7 @@ class ProtocolTest {
             repo.connectService("wss://example.test/ws", serviceCredential)
             val socket = t.sockets.single()
             val identity = ServiceIdentity("Desk", "blue", "D")
-            socket.frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30",
+            socket.frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33",
                 "connectionId" to "fixture", "adapter" to "claude-code", "serverDeviceId" to "server",
                 "sessions" to JSONArray(), "projects" to JSONArray(), "identity" to identity.fields()))
             runCurrent()
@@ -724,7 +724,7 @@ class ProtocolTest {
         try {
             repo.connectService("wss://example.test/ws","local-service-test-credential")
             val s = t.sockets.single(); ready(s); runCurrent()
-            assertEquals("auth",s.sent[0].getString("type")); assertEquals(36,s.sent[0].getInt("protocolVersion")); assertFalse(s.sent[0].getBoolean("tunnel"))
+            assertEquals("auth",s.sent[0].getString("type")); assertEquals(38,s.sent[0].getInt("protocolVersion")); assertFalse(s.sent[0].getBoolean("tunnel"))
             assertEquals("android-device",s.sent[1].getString("id"))
             assertEquals(listOf("auth", "device", "session.status"), s.sent.map { it.getString("type") })
             assertEquals("online",repo.state.value.status)
@@ -794,7 +794,7 @@ class ProtocolTest {
             val rows = JSONArray().put(deviceSession("s", "server")).put(deviceSession("s2", "server"))
                 .put(deviceSession("remote", "pc")).put(deviceSession("offline", "offline"))
                 .put(deviceSession("phone", "android-device")).put(session("unassigned").apply { remove("device") })
-            socket.frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to rows)); runCurrent()
+            socket.frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to rows)); runCurrent()
             assertEquals(listOf("s"), socket.sent.filter { it.optString("type") == "session.status" }.map { it.getString("sessionId") })
             val presence = json("type" to "devices", "devices" to JSONArray()
                 .put(json("id" to "server", "server" to true, "ready" to true))
@@ -821,7 +821,7 @@ class ProtocolTest {
         val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
         try {
             repo.connectService("wss://example.test/ws", serviceCredential); val socket = t.sockets.single()
-            socket.frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray()))
+            socket.frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray()))
             socket.frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "server" to true, "ready" to true)))); runCurrent()
             assertFalse(socket.sent.any { it.optString("type") in setOf("server.session.create", "session.status") })
             val busy = session().put("activeRun", json("id" to "busy", "status" to "running"))
@@ -836,7 +836,7 @@ class ProtocolTest {
         val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
         try {
             repo.connectService("wss://example.test/ws", serviceCredential); val socket = t.sockets.single()
-            socket.frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray().put(session()).put(session("s2"))))
+            socket.frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(), "sessions" to JSONArray().put(session()).put(session("s2"))))
             socket.frame(json("type" to "devices", "devices" to JSONArray().put(json("id" to "server", "server" to true)))); runCurrent()
             val read = socket.sent.single { it.optString("type") == "session.status" }
             val duplicate = async { repo.loadModelCatalog("s2") }; runCurrent()
@@ -1021,7 +1021,7 @@ class ProtocolTest {
             val pc = json("id" to "pc", "name" to "Desktop", "ready" to true)
             val project = json("device" to pc, "path" to "C:\\Work", "root" to "root", "name" to "工作项目")
             socket.observer.opened()
-            socket.frame(json("type" to "ready", "protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "sessions" to JSONArray().put(session()),
+            socket.frame(json("type" to "ready", "protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "sessions" to JSONArray().put(session()),
                 "projects" to JSONArray().put(project), "quota" to json("rateLimits" to null)))
             runCurrent()
             val target = repo.state.value.projects.single()
@@ -1219,21 +1219,21 @@ class ProtocolTest {
 
     @Test fun malformedReadyMarkersAndCoercedProtocolVersionsAreRejectedBeforeDeviceIdentity() = runTest {
         val invalid = listOf(
-            json("protocolVersion" to "36"), json("protocolVersion" to 36.5), json("protocolVersion" to 29), json("protocolVersion" to 32),
-            json("protocolVersion" to 33), json("protocolVersion" to 34), json("protocolVersion" to 35), json("protocolVersion" to 37),
-            json("protocolVersion" to 36, "browser" to false), json("protocolVersion" to 36, "browser" to null),
-            json("protocolVersion" to 36,"browser" to true),
-            json("protocolVersion" to 36,"serverDeviceId" to ""), json("protocolVersion" to 36,"serverDeviceId" to 42),
-            json("protocolVersion" to 36,"projects" to null),
-            json("protocolVersion" to 36,"browser" to "browser"),
-            json("protocolVersion" to 36,"browser" to JSONObject())
+            json("protocolVersion" to "38"), json("protocolVersion" to 38.5), json("protocolVersion" to 29), json("protocolVersion" to 32),
+            json("protocolVersion" to 33), json("protocolVersion" to 34), json("protocolVersion" to 35), json("protocolVersion" to 36), json("protocolVersion" to 37), json("protocolVersion" to 39),
+            json("protocolVersion" to 38, "browser" to false), json("protocolVersion" to 38, "browser" to null),
+            json("protocolVersion" to 38,"browser" to true),
+            json("protocolVersion" to 38,"serverDeviceId" to ""), json("protocolVersion" to 38,"serverDeviceId" to 42),
+            json("protocolVersion" to 38,"projects" to null),
+            json("protocolVersion" to 38,"browser" to "browser"),
+            json("protocolVersion" to 38,"browser" to JSONObject())
         )
         for (fields in invalid) {
             val t = FakeTransport(); val repo = WorkbenchRepository(t,StandardTestDispatcher(testScheduler))
             try {
                 repo.connectService("wss://example.test/ws","instrumentation-only-service-token")
                 val socket = t.sockets.single(); socket.observer.opened()
-                socket.frame(fields.put("type","ready").put("version","0.3.30").put("adapter","simulation").put("connectionId","fixture-connection").apply { if (!has("serverDeviceId")) put("serverDeviceId","server"); if (!has("projects")) put("projects",JSONArray()) }.put("sessions",JSONArray()))
+                socket.frame(fields.put("type","ready").put("version","0.3.33").put("adapter","simulation").put("connectionId","fixture-connection").apply { if (!has("serverDeviceId")) put("serverDeviceId","server"); if (!has("projects")) put("projects",JSONArray()) }.put("sessions",JSONArray()))
                 runCurrent()
                 assertEquals("offline",repo.state.value.status)
                 assertFalse(socket.sent.any { it.optString("type") == "device" })
@@ -1244,8 +1244,149 @@ class ProtocolTest {
         try {
             repo.connectService("wss://example.test/ws","instrumentation-only-service-token")
             val socket = t.sockets.single(); socket.observer.opened()
-            socket.frame(json("type" to "ready","protocolVersion" to 36, "version" to "0.3.30", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(),"sessions" to JSONArray()))
+            socket.frame(json("type" to "ready","protocolVersion" to 38, "version" to "0.3.33", "connectionId" to "fixture-connection", "adapter" to "simulation", "serverDeviceId" to "server", "projects" to JSONArray(),"sessions" to JSONArray()))
             runCurrent(); assertEquals("online",repo.state.value.status); assertTrue(socket.sent.any { it.optString("type") == "device" })
+        } finally { repo.dispose() }
+    }
+
+    @Test fun emptyAgentPagesAdvanceWithoutLosingConcurrentUpdatesOrLeakingAfterSwitch() = runTest {
+        val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = t.sockets.single(); ready(socket); runCurrent()
+            val subscription = async { repo.selectSession("s") }; runCurrent()
+            completeHistory(socket, historyRequest(socket)); runCurrent(); subscription.await()
+            fun agent(status: String) = json("agentId" to "agent", "status" to status, "toolUseId" to "tool")
+            fun update(sessionId: String) = json("type" to "subagent.updated", "sessionId" to sessionId,
+                "agent" to agent("completed"))
+            val offsets = mutableListOf<Int>()
+            socket.onSend = { req ->
+                if (req.optString("type") == "subagent.list") {
+                    val id = req.getString("requestId")
+                    val offset = req.getInt("offset")
+                    offsets += offset
+                    val agents = JSONArray()
+                    val reply = json("type" to "subagent.list", "requestId" to id, "sessionId" to "s", "agents" to agents)
+                    if (offset == 0) {
+                        reply.put("nextOffset", 50)
+                        socket.frame(update("s"))
+                    } else agents.put(agent("running"))
+                    socket.frame(reply); socket.response(id)
+                }
+            }
+            repo.refreshSubagents("s")
+            assertEquals(listOf(0, 50), offsets)
+            assertEquals("completed", repo.state.value.subagents.single().status)
+            socket.frame(update("other").put("agent", agent("failed"))); runCurrent()
+            assertEquals("completed", repo.state.value.subagents.single().status)
+            assertTrue(runCatching { repo.subagentPage("s", "../bad") }.isFailure)
+            assertTrue(socket.sent.none { it.optString("type") == "subagent.history" })
+            val page = async { runCatching { repo.subagentPage("s", "agent", 2L) } }; runCurrent()
+            val request = historyRequest(socket, "subagent.history")
+            assertEquals(2L, request.getLong("beforeSequence"))
+            val requestId = request.getString("requestId")
+            repo.newDraft(); runCurrent()
+            socket.frame(json("type" to "subagent.page", "requestId" to requestId, "sessionId" to "s", "agentId" to "agent",
+                "events" to JSONArray().put(event(1)), "firstSequence" to 1, "hasEarlier" to false))
+            socket.response(requestId); socket.frame(update("s")); runCurrent()
+            assertTrue(page.await().isFailure)
+            assertTrue(repo.state.value.subagents.isEmpty())
+            assertNull(repo.state.value.selectedId)
+        } finally { repo.dispose() }
+    }
+
+    @Test fun badChildListScopeOrNonAdvancingCursorFailsAndDisconnectClearsSummaries() = runTest {
+        val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = t.sockets.single(); ready(socket); runCurrent()
+            val subscription = async { repo.selectSession("s") }; runCurrent()
+            completeHistory(socket, historyRequest(socket)); runCurrent(); subscription.await()
+            for (invalid in listOf("sessionId" to "other", "nextOffset" to 0, "nextOffset" to "50")) {
+                socket.onSend = { request ->
+                    if (request.optString("type") == "subagent.list") {
+                        val id = request.getString("requestId")
+                        socket.frame(json("type" to "subagent.list", "requestId" to id, "sessionId" to "s",
+                            "agents" to JSONArray()).put(invalid.first, invalid.second))
+                        socket.response(id)
+                    }
+                }
+                assertTrue(runCatching { repo.refreshSubagents("s") }.isFailure)
+            }
+            socket.frame(json("type" to "subagent.updated", "sessionId" to "s",
+                "agent" to json("agentId" to "agent", "status" to "running"))); runCurrent()
+            assertEquals("agent", repo.state.value.subagents.single().agentId)
+            socket.observer.closed(1001, "lost"); runCurrent()
+            assertTrue(repo.state.value.subagents.isEmpty())
+            assertNull(repo.state.value.connectionId)
+        } finally { repo.dispose() }
+    }
+
+    @Test fun withdrawalRestoresOnlyTheConfirmedPrefixWhenTheNextMessageWasAlreadyTaken() = runTest {
+        val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = t.sockets.single(); ready(socket); runCurrent()
+            val subscription = async { repo.selectSession("s") }; runCurrent()
+            fun user(n: Long, id: String) = event(n).put("payload", json("type" to "message.user", "messageId" to id, "text" to id))
+            fun receipt(n: Long, id: String, status: String) = event(n).put("payload",
+                json("type" to "message.delivery", "messageId" to id, "status" to status))
+            val request = historyRequest(socket)
+            val events = JSONArray().put(user(1,"start")).put(user(2,"one")).put(receipt(3,"one","submitted"))
+                .put(user(4,"two")).put(receipt(5,"two","queued"))
+            val parent = session().put("activeRun", json("id" to "r", "status" to "running"))
+            completeHistory(socket, request, snapshot(request, events).put("session", parent))
+            runCurrent(); subscription.await()
+            val messages = listOf(PendingMessage("one","one"), PendingMessage("two","two"))
+            val restores = mutableListOf<String>()
+            socket.onSend = { req ->
+                if (req.optString("type") == "message.withdraw") {
+                    socket.frame(json("type" to "session.event", "event" to receipt(6,"one","withdrawn")))
+                    socket.frame(json("type" to "session.event", "event" to receipt(7,"two","received")))
+                    socket.response(req.getString("requestId"))
+                }
+            }
+            val result = runCatching {
+                repo.withdrawPending("s", "r", messages, "draft") { restores += restoredInput(it, "draft") }
+            }
+            assertTrue(result.isFailure)
+            assertEquals(listOf("one\ndraft"), restores)
+            assertEquals("one", historyRequest(socket, "message.withdraw").getString("messageId"))
+            assertEquals(1, socket.sent.count { it.optString("type") == "message.withdraw" })
+            assertTrue(socket.sent.none { it.optString("type") in setOf("queue.remove", "message.send") })
+        } finally { repo.dispose() }
+    }
+
+    @Test fun deviceAliasAndProjectPinOnlyUseTheChosenComputerAndPersistAfterAcknowledgement() = runTest {
+        val t = FakeTransport(); val repo = WorkbenchRepository(t, StandardTestDispatcher(testScheduler))
+        try {
+            repo.connectService("wss://example.test/ws", serviceCredential)
+            val socket = t.sockets.single(); ready(socket); runCurrent()
+            val pc = json("id" to "desk", "name" to "电脑", "hostname" to "host")
+            fun project(id: String, device: JSONObject = pc) = json("device" to device, "path" to "/$id", "root" to id)
+            socket.frame(json("type" to "projects", "projects" to JSONArray().put(project("a")).put(project("b"))
+                .put(project("c", json("id" to "other", "name" to "Other"))))); runCurrent()
+            val original = repo.state.value.orderedProjects("desk")
+            val device = original.first().device
+            assertTrue(runCatching { repo.renameDevice(device, "a\nb") }.isFailure)
+            assertTrue(runCatching { repo.renameDevice(device, "x".repeat(41)) }.isFailure)
+            assertTrue(runCatching { repo.renameDevice(device.copy(name = "old"), "new") }.isFailure)
+            assertTrue(socket.sent.none { it.optString("type") == "device.rename" })
+            socket.onSend = { if (it.optString("type") == "device.rename") socket.response(it.getString("requestId")) }
+            repo.renameDevice(device, "  新名  "); repo.renameDevice(device, "")
+            val renames = socket.sent.filter { it.optString("type") == "device.rename" }
+            assertTrue(renames.all { it.getString("deviceId") == "desk" })
+            assertEquals(listOf("新名", ""), renames.map { it.getString("name") })
+            val pin = async { repo.toggleProjectPin(original.last()) }; runCurrent()
+            val order = socket.sent.last { it.optString("type") == "project.order" }
+            assertEquals("desk", order.getString("deviceId"))
+            assertEquals(listOf("/b", "/a"), order.getJSONArray("paths").strings())
+            assertTrue(repo.state.value.projectPins.isEmpty())
+            socket.response(order.getString("requestId")); runCurrent(); pin.await(); runCurrent()
+            assertEquals(listOf("b"), repo.state.value.projectPins)
+            assertEquals(listOf("b"), t.preferenceWrites.last().projectPins)
+            assertTrue(runCatching { repo.orderProjects(original, original.reversed()) }.isFailure)
+            assertEquals(1, socket.sent.count { it.optString("type") == "project.order" })
         } finally { repo.dispose() }
     }
 }

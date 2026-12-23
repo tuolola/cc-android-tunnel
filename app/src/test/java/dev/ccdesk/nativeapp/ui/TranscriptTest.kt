@@ -89,4 +89,80 @@ class TranscriptTest {
         assertNull(parseToolOutput("[{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/svg+xml\",\"data\":\"abc\"}}]"))
         assertEquals("text",parseToolOutput("[{\"type\":\"text\",\"text\":\"result\"}]")!!.single().getString("type"))
     }
+
+    @Test fun sdkReceiptsMoveOnlyAtConsumptionAndInterleavedTextKeepsOneRow() {
+        val run = ActiveRun("r", "running")
+        val messages = listOf(
+            event(1,"message.user","messageId" to "start","text" to "start"),
+            event(2,"message.delivery","messageId" to "start","status" to "submitted"),
+            event(3,"text.delta","messageId" to "a","text" to "A"),
+            event(4,"message.user","messageId" to "b","text" to "B"),
+            event(5,"message.delivery","messageId" to "b","status" to "queued"),
+            event(6,"text.delta","messageId" to "a","text" to "a"),
+            event(7,"message.user","messageId" to "c","text" to "C"),
+            event(8,"message.delivery","messageId" to "c","status" to "submitted"),
+            event(9,"text.delta","messageId" to "d","text" to "D"),
+        )
+        assertEquals(listOf("B", "C"), pendingMessages(messages, run).map { it.text })
+        assertTrue(pendingMessages(messages, null).isEmpty())
+        assertTrue(pendingMessages(messages, run.copy(surface = "terminal")).isEmpty())
+        assertTrue(pendingMessages(messages, run.copy(id = "another")).isEmpty())
+        val p = TranscriptProjection()
+        p.update(messages, emptyList(), run.id)
+        assertEquals(listOf("start", "Aa", "B", "C", "D"), p.rows.map { it.content })
+        val received = messages + event(10, "message.delivery", "messageId" to "c", "status" to "received") +
+            event(11, "turn.stopped", "reason" to "停止本轮") +
+            event(12, "message.delivery", "messageId" to "b", "status" to "received", "here" to true)
+        p.update(received, emptyList(), run.id)
+        assertEquals(listOf("start", "Aa", "C", "D", "停止本轮", "B"), p.rows.map { it.content })
+        assertEquals("received", p.rows.last().delivery)
+        assertTrue(pendingMessages(received, run).isEmpty())
+    }
+
+    @Test fun withdrawnMessageStaysOutOfTranscriptAfterReplayAndUnconfirmedInputIsNeverOfferedAgain() {
+        val events = listOf(
+            event(1,"message.user","messageId" to "a","continued" to true),
+            event(2,"message.user","messageId" to "b","text" to "back"),
+            event(3,"message.delivery","messageId" to "b","status" to "withdrawn"),
+            event(4,"message.user","messageId" to "c","text" to "unknown"),
+            event(5,"message.delivery","messageId" to "c","status" to "unconfirmed"),
+            event(6,"message.user","messageId" to "d","continued" to true),
+            event(7,"message.delivery","messageId" to "d","status" to "queued"),
+        )
+        val projection = TranscriptProjection()
+        projection.update(events.drop(2), emptyList(), "r")
+        projection.update(events, emptyList(), "r")
+        assertEquals(listOf("a","c","d"), projection.rows.map { it.messageId })
+        assertEquals("unconfirmed", projection.rows[1].delivery)
+        assertTrue(pendingMessages(events, ActiveRun("r","running")).isEmpty())
+        projection.update(emptyList(), emptyList(), null)
+        assertTrue(projection.rows.isEmpty())
+    }
+
+    @Test fun onlyWholePendingMessagesThatFitCanReturnToTheComposer() {
+        val first = PendingMessage("a", "A")
+        val second = PendingMessage("b", "B".repeat(MESSAGE_LIMIT - 3))
+        val pending = listOf(first, second)
+        assertEquals(pending, fittingMessages(pending, ""))
+        assertEquals(listOf(first), fittingMessages(pending, "草稿"))
+        assertTrue(fittingMessages(pending, "X".repeat(MESSAGE_LIMIT)).isEmpty())
+        assertEquals("A\n草稿", restoredInput(listOf(first), "草稿"))
+    }
+
+    @Test fun cachedChildPagesKeepTheThreeMostRecentEntriesAndRequireTheSameTool() {
+        val cache = AgentPageCache()
+        val active = Subagent("agent", "running", "tool")
+        val page = SubagentPage("s", "agent", listOf(event(1,"text.delta","messageId" to "m","text" to "hi")), false)
+        val saved = SavedAgentPage(active, page, 2, 10, 0)
+        cache.put(saved)
+        assertSame(saved, cache.get(active.copy(status = "completed")))
+        assertNull(cache.get(active.copy(toolUseId = "different")))
+        repeat(3) { i ->
+            val child = active.copy(agentId = "child$i")
+            cache.put(saved.copy(agent = child, page = page.copy(agentId = child.agentId)))
+        }
+        assertNull(cache.get(active))
+        cache.put(saved.copy(page = page.copy(events = List(2001) { page.events.single() })))
+        assertNull(cache.get(active))
+    }
 }
